@@ -439,10 +439,20 @@ frame:SetScript("OnEvent", function(self, event, msg)
         return
     end
 
-    -- Matches the server's restart announcements. Broad on purpose: a missed
-    -- warning is worse than a false positive. Repeats are ignored while a
+    -- Matches the server's restart announcements. Repeats are ignored while a
     -- countdown is already running.
     if countdown then
+        return
+    end
+
+    -- Only lines the SERVER authored: `announce` (deploy.sh) and the engine's
+    -- shutdown/restart timers all arrive as "[SERVER] ...". This used to match
+    -- the keywords anywhere in any system line, and GM ticket #11 (2026-12-05)
+    -- was the cost: Anchorite Karja's "Shutting Down Manaforge ..." quest chain
+    -- echoes its title as a system line on accept/complete, so every step of it
+    -- armed the countdown and then force-closed the player's game.
+    -- Plain find, not an anchored pattern, so a colour code in front survives.
+    if not msg:find("[SERVER]", 1, true) then
         return
     end
 
