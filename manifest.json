@@ -897,8 +897,8 @@
     {
       "path": "Interface/AddOns/PicoID/PicoID.lua",
       "url": "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/PicoID/PicoID.lua",
-      "sha256": "15bef51a2b8c1f2ef7aadaa73ea92794626e070e2103c56f463629e2f4cd3b0d",
-      "size": 35991
+      "sha256": "f16b0ab221a664dba23d63902e931cc04897a4e71cb6867741386f7ca71edf5a",
+      "size": 36384
     },
     {
       "path": "Interface/AddOns/PicoID/PicoID.toc",
@@ -1713,8 +1713,8 @@
     {
       "path": "Interface/AddOns/Uncapped64bitUI/Uncapped64bitUI.lua",
       "url": "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/Uncapped64bitUI/Uncapped64bitUI.lua",
-      "sha256": "7e384ad80fcb720a813551181a6e913a0a5eb4313870f811c36c0059b23e4d52",
-      "size": 117345
+      "sha256": "f0bf52e3bd0b8d1edd97e7a10a3575ebe379850ee6d9aa42f61588df24bea16a",
+      "size": 119222
     },
     {
       "path": "Interface/AddOns/Uncapped64bitUI/Uncapped64bitUI.toc",
@@ -2313,8 +2313,8 @@
     {
       "path": "Interface/AddOns/UncappedShards/UncappedShards.lua",
       "url": "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedShards/UncappedShards.lua",
-      "sha256": "2ab5b8dd8fa1aa8d0ac51ab5d1ee9d4a4b5e2a5b7fa70ab5c1e41b647bed0e13",
-      "size": 35817
+      "sha256": "440127245e74c6d1e3a9e0a49a2ae18cc6eda64d920bb9edc19d6a323c1c86b5",
+      "size": 35879
     },
     {
       "path": "Interface/AddOns/UncappedShards/UncappedShards.toc",
@@ -2325,8 +2325,8 @@
     {
       "path": "Interface/AddOns/UncappedShards/UncappedShardsHUD.lua",
       "url": "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedShards/UncappedShardsHUD.lua",
-      "sha256": "67ccdd964ebe843a51fff0709de778c788ea7b5426f95380a4bdebac18cc4832",
-      "size": 37747
+      "sha256": "d5b17fb005d25b573e09f611ac1457308a444c185874d144002940ea02b9e809",
+      "size": 38120
     },
     {
       "path": "Interface/AddOns/UncappedShieldBar/UncappedShieldBar.lua",
@@ -4107,7 +4107,7 @@
     {
       "path": "Interface/AddOns/UncappedVersion/UncappedVersion.lua",
       "url": "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedVersion/UncappedVersion.lua",
-      "sha256": "169342627ff7b9bacd7669a6e845c098cd4d809592a1a6575a4555b401c27faf",
+      "sha256": "d898ffe4e3f67e6dd08fe9452a5d5bf9a74949547c8cc02d2fa353ea5a60474b",
       "size": 3695
     },
     {
@@ -4802,9 +4802,9 @@
     },
     {
       "path": "UncappedCT.dll",
-      "url": "http://152.53.115.249/patches/UncappedCT-2026.10.04b.dll",
-      "sha256": "43054af7d681950a248bb5a7b4e08b8fec7f0e4a1e0658f36e0aea862b30ac10",
-      "size": 474624
+      "url": "http://152.53.115.249/patches/UncappedCT-2026.12.10a.dll",
+      "sha256": "c3ffafe9257cd2ed7c06607d91f22c1992b906d3e7562563536694fef2045a03",
+      "size": 475136
     }
   ],
   "archives": [

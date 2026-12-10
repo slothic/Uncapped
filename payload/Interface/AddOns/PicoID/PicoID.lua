@@ -252,7 +252,14 @@ end
 local function AbbrevNum(n)
     n = tonumber(n) or 0
     local scale, suffix
-    if     n >= 1e18 then scale, suffix = 1e18, "Qi"
+    -- [2026-12-10] Tiers past Qi: damage has no per-hit ceiling any more.
+    if     n >= 1e36 then scale, suffix = 1e36, "Ud"
+    elseif n >= 1e33 then scale, suffix = 1e33, "Dc"
+    elseif n >= 1e30 then scale, suffix = 1e30, "No"
+    elseif n >= 1e27 then scale, suffix = 1e27, "Oc"
+    elseif n >= 1e24 then scale, suffix = 1e24, "Sp"
+    elseif n >= 1e21 then scale, suffix = 1e21, "Sx"
+    elseif n >= 1e18 then scale, suffix = 1e18, "Qi"
     elseif n >= 1e15 then scale, suffix = 1e15, "Qa"
     elseif n >= 1e12 then scale, suffix = 1e12, "T"
     elseif n >= 1e9  then scale, suffix = 1e9,  "B"

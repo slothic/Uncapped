@@ -203,6 +203,12 @@ hf:SetScript("OnEnter", function(self)
         GameTooltip:AddLine(string.format(
             "The window is %.1fs. Kill inside it or Momentum leaves you.",
             hud.windowSec), 0.62, 0.62, 0.68, true)
+        -- [2026-12-10] Server rule: a chain is dropped on leaving the instance it
+        -- was earned in, and when a keystone run starts. Said here because the
+        -- row simply vanishing at the door otherwise reads as a bug.
+        GameTooltip:AddLine(
+            "It stays in this instance, and ends when a keystone starts.",
+            0.62, 0.62, 0.68, true)
     end
 
     if hud.falsehoodCap > 0 then

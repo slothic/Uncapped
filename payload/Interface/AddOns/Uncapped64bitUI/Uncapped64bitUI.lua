@@ -81,7 +81,17 @@ local function Abbrev(n)
     if n < 0 then return string.format("%d", math.ceil(n)) end
 
     local scale, suffix
-    if     n >= 1e18 then scale, suffix = 1e18, "Qi"
+    -- [2026-12-10] Tiers past Qi. Damage lost its per-hit ceiling and the wire band
+    -- now reaches ~1e37 (see CT_DecodeBand), and creature health past the first
+    -- doubling was already larger than a Qi tier could say. The DLL's
+    -- FormatMagnitude carries the same ladder; keep the two in step.
+    if     n >= 1e36 then scale, suffix = 1e36, "Ud"
+    elseif n >= 1e33 then scale, suffix = 1e33, "Dc"
+    elseif n >= 1e30 then scale, suffix = 1e30, "No"
+    elseif n >= 1e27 then scale, suffix = 1e27, "Oc"
+    elseif n >= 1e24 then scale, suffix = 1e24, "Sp"
+    elseif n >= 1e21 then scale, suffix = 1e21, "Sx"
+    elseif n >= 1e18 then scale, suffix = 1e18, "Qi"
     elseif n >= 1e15 then scale, suffix = 1e15, "Qa"
     elseif n >= 1e12 then scale, suffix = 1e12, "T"
     elseif n >= 1e9  then scale, suffix = 1e9,  "B"
@@ -1067,16 +1077,39 @@ end
 local CT_MANTISSA_STEP = 32768        -- 1 << WireMagnitude::MANTISSA_BITS
 local CT_MAX_EXPONENT  = 47           -- WireMagnitude::MAX_EXPONENT
 
+-- ★ [2026-12-10] THE EXTENDED BAND -- exponent codes 48..62.
+--
+--   The classic band stops at 9.22e18. Once damage lost its per-hit ceiling that was
+--   the last cap left: the hit landed in full and was drawn as "9.22Qi". Codes 48..62
+--   were refused on both sides and never sent, so they carry it now:
+--
+--       code  = eeeeee ss mmmmmmmmmmmmm            6 + 2 + 13 bits
+--       shift = 48 + (e - 48) * 4 + ss             48 .. 107
+--       real  = (m + 8192) * 4 * 2^shift           reaches 2^123, ~1e37
+--
+--   Continuous with the classic band: (e=48, ss=0, m=0) is exactly 2^63. Code 63 is
+--   still refused -- the engine's own saturated values land there. Mirrors
+--   WireMagnitude::DecodeD (Damage64Log.h) and DecodeWireMagnitude (UncappedCT.c).
+local CT_EXT_FIRST     = 48           -- WireMagnitude::EXT_FIRST_EXPONENT
+local CT_EXT_LAST      = 62           -- WireMagnitude::EXT_LAST_EXPONENT
+local CT_EXT_STEP      = 8192         -- 1 << WireMagnitude::EXT_MANTISSA_BITS
+
 local function CT_DecodeBand(wire)
     if type(wire) ~= "number" then return nil end
     if wire < CT_BAND_BASE_MIN or wire > CT_BAND_BASE_MAX then return nil end
 
     local code     = wire - CT_BAND_BASE_MIN
     local exponent = math.floor(code / CT_MANTISSA_STEP)
-    if exponent > CT_MAX_EXPONENT then return nil end
+    local low      = code - exponent * CT_MANTISSA_STEP
 
-    local mantissa = (code - exponent * CT_MANTISSA_STEP) + CT_MANTISSA_STEP
-    return mantissa * (2 ^ exponent)
+    if exponent <= CT_MAX_EXPONENT then
+        return (low + CT_MANTISSA_STEP) * (2 ^ exponent)
+    end
+    if exponent > CT_EXT_LAST then return nil end
+
+    local sub = math.floor(low / CT_EXT_STEP)
+    local mantissa = (low - sub * CT_EXT_STEP) + CT_EXT_STEP
+    return mantissa * 4 * (2 ^ (48 + (exponent - CT_EXT_FIRST) * 4 + sub))
 end
 
 -- Assigned to the forward-declared InitSavedVars; runs once at ADDON_LOADED, when
