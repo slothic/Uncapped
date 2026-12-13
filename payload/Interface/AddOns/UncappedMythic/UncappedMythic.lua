@@ -181,6 +181,68 @@ frame.deaths:SetPoint("TOPRIGHT", frame.wipes, "BOTTOMRIGHT", 0, -2)
 frame.deaths:SetJustifyH("RIGHT")
 frame.deaths:Hide()
 
+--[[ The Descent's lives (UML), as a banner ABOVE the HUD.  [2026-12-13]
+
+     WHY IT EXISTS. A Descent has a fixed number of lives for the whole chain, and
+     running out destroys everything earned on it. Until now the HUD showed none of
+     that: a floor was titled "Mythic+ Keystone +37" like any other key, and on a raid
+     floor the only counter on screen was "Wipes 1 / 5" -- a different rule with a
+     bigger number. A player lost a seven-floor haul to his third death on floor 8,
+     never saw it happen, and cleared the whole dungeon on a dead chain. The owner's
+     instruction was that people must know EXACTLY how many lives they have left.
+
+     ★ A SEPARATE FRAME, ABOVE THE HUD -- not a row in it. Same reason the wipe and
+     death counters sit beside the title: title -> timer -> bar -> boss rows is a
+     chain, and a new link shifts the whole boss log. This one is also meant to be
+     louder than a counter, so it gets its own box, its own large line, and the rule
+     spelled out underneath it every time.
+
+     ★ A CHILD OF `frame`, so it shows, hides, scales and moves with the HUD and
+     needs no visibility logic of its own beyond "is this run a Descent floor".
+
+     Hidden unless the server sends UML, which it only does for a member of a chain
+     standing on that chain's floor. Floor 1 never shows it: no chain exists until
+     the first keystone is cleared, so there are no lives yet. ]]
+frame.lives = CreateFrame("Frame", nil, frame)
+frame.lives:SetSize(240, 58)
+frame.lives:SetPoint("BOTTOM", frame, "TOP", 0, 0)
+frame.lives:SetBackdrop({
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 12,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+})
+frame.lives:SetBackdropColor(0, 0, 0, 0.85)
+
+frame.lives.head = frame.lives:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+frame.lives.head:SetPoint("TOP", frame.lives, "TOP", 0, -7)
+
+frame.lives.count = frame.lives:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+frame.lives.count:SetPoint("TOP", frame.lives.head, "BOTTOM", 0, -2)
+
+frame.lives.note = frame.lives:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+frame.lives.note:SetPoint("TOP", frame.lives.count, "BOTTOM", 0, -2)
+frame.lives:Hide()
+
+-- Above the HUD, unless the HUD has been dragged so close to the top of the screen
+-- that the banner would be cut off -- then beside it. Both sides are converted to
+-- screen pixels first: GetTop() is in each frame's OWN scale, and the HUD has one.
+local function PlaceLives()
+    frame.lives:ClearAllPoints()
+    local top, screenTop = frame:GetTop(), UIParent:GetTop()
+    if top and screenTop
+            and (top + frame.lives:GetHeight()) * frame:GetEffectiveScale()
+                > screenTop * UIParent:GetEffectiveScale() then
+        frame.lives:SetPoint("TOPLEFT", frame, "TOPRIGHT", 2, 0)
+    else
+        -- Flush on the HUD's top edge, never tucked into it: an overlap put the
+        -- banner's bottom line across the tracker's border on the preview render.
+        frame.lives:SetPoint("BOTTOM", frame, "TOP", 0, 0)
+    end
+end
+frame.lives:SetScript("OnShow", PlaceLives)
+frame:HookScript("OnDragStop", PlaceLives)
+
 -- Big countdown timer.
 frame.timer = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
 frame.timer:SetPoint("TOP", frame.title, "BOTTOM", 0, -4)
@@ -227,6 +289,31 @@ local run = {
     bosses = {},      -- ordered list of { name=, done=, split= }
     bossIndex = {},   -- name -> index into bosses
 }
+
+--[[ Title alignment: centred when it has the row to itself, LEFT when a counter
+     ("Raid wipes 1/5", "Deaths 3") is sharing it.  [2026-12-13]
+
+     The counters sit top-right on the title's own row, and the title is centred,
+     so the two meet in the middle: "Raid wipes 1/5" is wide enough to run into
+     "Mythic+ Keystone +37". Found on the preview render before it shipped.
+
+     ★ THE ANCHOR DOES NOT MOVE, ONLY THE TEXT INSIDE IT. The timer and the bar hang
+     off the title's BOTTOM (see ApplyTimerVisibility), so re-anchoring the title to
+     the left edge would drag both of them with it. Giving the string a fixed width
+     keeps its centre exactly where it was, and justifying inside that width moves
+     the words alone.
+
+     Only while a run is live: a UMX end reason is a whole sentence, and a width
+     would wrap it onto extra lines and push the bar down. Width 0 is "no width". ]]
+local function LayoutTitle()
+    if run.active and (frame.wipes:IsShown() or frame.deaths:IsShown()) then
+        frame.title:SetWidth(216)
+        frame.title:SetJustifyH("LEFT")
+    else
+        frame.title:SetWidth(0)
+        frame.title:SetJustifyH("CENTER")
+    end
+end
 
 local function fmtTime(seconds)
     local neg = seconds < 0
@@ -487,8 +574,15 @@ local function StartRun(remaining, level, trashNeeded, token)
         -- zero: a run nobody has died on yet should not carry a line about it.
         run.deaths = 0
         frame.deaths:Hide()
+        -- [2026-12-13] And the Descent banner. A new token is a new run, and an
+        -- ordinary key must not inherit the last floor's lives; on a Descent floor
+        -- the server sends UML straight after this UMS and it comes back. Written
+        -- out rather than calling ClearLives, which is defined further down.
+        run.lives, run.livesMax, run.floor, run.floorMax = nil, nil, nil, nil
+        frame.lives:Hide()
     end
 
+    LayoutTitle()
     frame.title:SetText("Mythic+ Keystone +" .. level)
     ResetTimerPaint()
     ApplyTimerVisibility()
@@ -564,21 +658,39 @@ local function UpdateWipes(used, allowance)
 
     if not allowance or allowance == 0 then
         frame.wipes:Hide()
+        LayoutTitle()
+        return
+    end
+
+    -- [2026-12-13] ★ NEVER NEXT TO A LIVE DESCENT'S LIVES. The wipe allowance (5) and
+    -- a Descent's lives (3) are two different budgets, and on a raid floor this line
+    -- was the only number on the HUD -- so "1 / 5" was read as five lives, by a
+    -- player who then lost a haul to his third death. While the Descent banner is
+    -- counting lives this stays hidden: one budget on screen, the one that is running.
+    -- The numbers are still stored above, so the moment the Descent is lost and the
+    -- floor becomes an ordinary key, UpdateLives repaints this with the true count.
+    if run.lives and run.lives > 0 then
+        frame.wipes:Hide()
+        LayoutTitle()
         return
     end
 
     local left = allowance - used
     if left < 0 then left = 0 end
 
-    frame.wipes:SetText(string.format("Wipes  %d / %d", used, allowance))
+    -- "Raid wipes", not "Wipes": it has to name its own rule. A wipe is the whole
+    -- group dead at once, which is not what a life is. Spacing tightened so the
+    -- longer label takes about the room the old one did beside the title.
+    frame.wipes:SetText(string.format("Raid wipes %d/%d", used, allowance))
     if left <= 1 then
-        frame.wipes:SetTextColor(1.0, 0.3, 0.3)      -- last life
+        frame.wipes:SetTextColor(1.0, 0.3, 0.3)      -- last wipe (NOT a life)
     elseif left <= 2 then
         frame.wipes:SetTextColor(1.0, 0.82, 0.0)
     else
         frame.wipes:SetTextColor(0.8, 0.8, 0.8)
     end
     frame.wipes:Show()
+    LayoutTitle()
 end
 
 --[[ Deaths this run (report #807).
@@ -595,12 +707,94 @@ local function UpdateDeaths(count)
 
     if not count or count == 0 then
         frame.deaths:Hide()
+        LayoutTitle()
         return
     end
 
     frame.deaths:SetText(string.format("Deaths  %d", count))
     frame.deaths:SetTextColor(0.8, 0.8, 0.8)
     frame.deaths:Show()
+    LayoutTitle()
+end
+
+--[[ The Descent's lives (UML:<left>:<max>:<floor>:<maxFloors>).  [2026-12-13]
+
+     The count is the big line and it reads "N of M", never a bare number: "2" does
+     not say whether that is good. Colour carries the urgency for the moment nobody
+     is reading -- green with a full set, gold once one is gone, red on the last.
+
+     The rule is printed under it EVERY time, not only when it is about to bite.
+     The player who lost a haul to this had been told the rule once, in a window he
+     clicked through seven floors earlier.
+
+     ★ ZERO IS A STATE, NOT A HIDE. Out of lives means the chain is gone while the
+     dungeon carries on as an ordinary key -- still clearable, still paying its own
+     reward, and opening a brand-new descent at floor 1 when it is cleared. Taking
+     the banner down there would recreate the original report exactly: a HUD that
+     looks like nothing happened. It stays up, in red, saying what the run is now.
+
+     `announce` is false for the /reload restore: the state is being redrawn, not
+     changed, and replaying the warning sound on a reload would be a lie. ]]
+local function ClearLives()
+    run.lives, run.livesMax, run.floor, run.floorMax = nil, nil, nil, nil
+    frame.lives:Hide()
+    UpdateWipes(run.wipesUsed or 0, run.wipeAllowance)
+end
+
+local function UpdateLives(left, max, floor, floorMax, announce)
+    if not left or not max or max == 0 then
+        ClearLives()
+        return
+    end
+
+    local before = run.lives
+    run.lives, run.livesMax, run.floor, run.floorMax = left, max, floor, floorMax
+
+    local where = string.format("THE DESCENT  -  Floor %d of %d", floor or 0, floorMax or 0)
+
+    if left <= 0 then
+        frame.lives.head:SetText(where)
+        frame.lives.count:SetText("DESCENT LOST")
+        frame.lives.count:SetTextColor(1.0, 0.2, 0.2)
+        frame.lives.note:SetText("Out of lives. This is an ordinary key now.")
+        frame.lives.note:SetTextColor(1.0, 0.5, 0.5)
+    else
+        frame.lives.head:SetText(where)
+        frame.lives.count:SetText(string.format("Lives left:  %d of %d", left, max))
+        if left == 1 then
+            frame.lives.count:SetTextColor(1.0, 0.2, 0.2)
+            frame.lives.note:SetText("LAST LIFE: die and the whole haul is lost")
+            frame.lives.note:SetTextColor(1.0, 0.5, 0.5)
+        else
+            if left >= max then
+                frame.lives.count:SetTextColor(0.3, 1.0, 0.3)
+            else
+                frame.lives.count:SetTextColor(1.0, 0.82, 0.0)
+            end
+            frame.lives.note:SetText("Lose them all and the whole haul is lost")
+            frame.lives.note:SetTextColor(0.85, 0.85, 0.85)
+        end
+    end
+
+    frame.lives:Show()
+    PlaceLives()
+
+    -- Re-run the wipe line against the new state: hidden while lives are being
+    -- counted, back (with whatever the server last sent) once the Descent is lost.
+    UpdateWipes(run.wipesUsed or 0, run.wipeAllowance)
+
+    -- A life just went. The server also puts the count mid-screen itself (it has to
+    -- reach clients without this addon), so this only adds the sound -- and, for the
+    -- last one, the raid-warning line, because that is the event that must not be
+    -- missed and a red error-frame line in the middle of a pull can be.
+    if announce and before and left < before then
+        PlaySound("RaidWarning")
+        if left <= 0 and RaidNotice_AddMessage and RaidWarningFrame then
+            RaidNotice_AddMessage(RaidWarningFrame,
+                "DESCENT LOST - out of lives. Everything earned on it is gone.",
+                ChatTypeInfo["RAID_WARNING"])
+        end
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -693,6 +887,10 @@ local function RestoreRun()
     -- the odd one out.
     UpdateWipes(saved.wipesUsed or 0, saved.wipeAllowance)
     UpdateDeaths(saved.deaths or 0)
+    -- [2026-12-13] Same again for the Descent banner: painted only from a UML, and
+    -- the server sends none on a /reload. nil lives clears it, which is right for
+    -- an ordinary key. No announce -- nothing changed, it is being redrawn.
+    UpdateLives(saved.lives, saved.livesMax, saved.floor, saved.floorMax, false)
 
     frame:Show()
 end
@@ -849,6 +1047,7 @@ listener:SetScript("OnEvent", function(self, event, a1, a2)
     if endReason then
         run.active = false
         run.timed  = false                       -- stops the OnUpdate clock
+        LayoutTitle()                            -- back to centred, no width: this is a sentence
         frame.title:SetText("|cffff4040" .. endReason .. "|r")
         frame.hideAt = GetTime() + 8             -- honoured at the top of OnUpdate
         frame:Show()                             -- make sure the reason is actually seen
@@ -884,6 +1083,15 @@ listener:SetScript("OnEvent", function(self, event, a1, a2)
     local deaths = msg:match("^UMD:(%d+)$")
     if deaths then
         UpdateDeaths(tonumber(deaths))
+        return
+    end
+
+    -- UML:<livesLeft>:<livesMax>:<floor>:<maxFloors>  -- the Descent's lives.
+    -- [2026-12-13] Sent after UMS on a chain's floor and again on every life
+    -- spent; 0 left is "descent lost". See UpdateLives.
+    local lleft, lmax, lfloor, lfloorMax = msg:match("^UML:(%d+):(%d+):(%d+):(%d+)$")
+    if lleft then
+        UpdateLives(tonumber(lleft), tonumber(lmax), tonumber(lfloor), tonumber(lfloorMax), true)
         return
     end
 
@@ -2392,6 +2600,19 @@ affixListener:SetScript("OnEvent", function(self, event, a1, a2)
         local keys = {}
         for k in ilist:gmatch("[^,]+") do keys[#keys + 1] = k end
         UncappedMythicAffix_RunIntro(keys, tonumber(secs))
+        return
+    end
+
+    -- UMGO -- the freeze was lifted EARLY; the countdown is over now. [2026-12-11]
+    --
+    -- Sent only on a Descent floor, when somebody pulls during the countdown: the
+    -- server starts the clock on the spot instead of failing the run (a failed
+    -- floor cost a player four floors of haul -- see the anti-pull block in
+    -- mythic_plus_all_mapscript.cpp). Without this the number would keep counting
+    -- down a freeze that no longer exists. Moving introEnd to now lets the driver
+    -- above show its ordinary GO! and hide itself; nothing else changes.
+    if msg == "UMGO" then
+        if introEnd then introEnd = GetTime() end
         return
     end
 
