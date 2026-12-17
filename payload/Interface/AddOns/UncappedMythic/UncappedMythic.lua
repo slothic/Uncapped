@@ -763,7 +763,8 @@ local function UpdateLives(left, max, floor, floorMax, announce)
         frame.lives.count:SetText(string.format("Lives left:  %d of %d", left, max))
         if left == 1 then
             frame.lives.count:SetTextColor(1.0, 0.2, 0.2)
-            frame.lives.note:SetText("LAST LIFE: die and the whole haul is lost")
+            -- [2026-12-17] A lost Descent keeps its plain haul now; only the depth bonus goes.
+            frame.lives.note:SetText("LAST LIFE: die and the depth bonus is lost")
             frame.lives.note:SetTextColor(1.0, 0.5, 0.5)
         else
             if left >= max then
@@ -771,7 +772,7 @@ local function UpdateLives(left, max, floor, floorMax, announce)
             else
                 frame.lives.count:SetTextColor(1.0, 0.82, 0.0)
             end
-            frame.lives.note:SetText("Lose them all and the whole haul is lost")
+            frame.lives.note:SetText("Lose them all and the depth bonus is lost")
             frame.lives.note:SetTextColor(0.85, 0.85, 0.85)
         end
     end
@@ -791,7 +792,7 @@ local function UpdateLives(left, max, floor, floorMax, announce)
         PlaySound("RaidWarning")
         if left <= 0 and RaidNotice_AddMessage and RaidWarningFrame then
             RaidNotice_AddMessage(RaidWarningFrame,
-                "DESCENT LOST - out of lives. Everything earned on it is gone.",
+                "DESCENT OVER - out of lives. Depth bonus lost, plain haul kept.",
                 ChatTypeInfo["RAID_WARNING"])
         end
     end

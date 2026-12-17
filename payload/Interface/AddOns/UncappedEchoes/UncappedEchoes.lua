@@ -283,7 +283,9 @@ local function StartNext()
     end
     BuildStrip()
     -- A clear pays several spins at once: play the backlog quickly.
-    local speed = (#E.queue >= 2) and 3 or 1
+    -- A deep Descent floor pays its floor number in spins per boss, so a clear can
+    -- queue dozens: those go by faster still, or the strip would run for a minute.
+    local speed = (#E.queue >= 10) and 8 or (#E.queue >= 2) and 3 or 1
     anim = { spin = spin, t = 0, stopped = {}, speed = speed, tick = 0 }
     strip.title:SetText((E.bossName[spin.boss] or "Boss") .. "  |cffffffff+" .. spin.level .. "|r")
     strip.sub:SetText(spin.clear and "Clear bonus" or "")
@@ -449,7 +451,7 @@ local function BuildLever(page)
     end
 
     page.respin = Button(page, "Re-spin", 220, 24)
-    page.respin:SetPoint("BOTTOM", 0, 44)
+    page.respin:SetPoint("BOTTOM", 0, 52)
     page.respin:HookScript("OnEnter", function(self)
         local spin = E.spins[E.viewIndex]
         if not spin then return end
@@ -489,7 +491,7 @@ local function BuildLever(page)
     page.hint:SetPoint("BOTTOM", 0, 10)
     page.hint:SetWidth(WIN_W - 40)
     page.hint:SetTextColor(0.72, 0.72, 0.72)
-    page.hint:SetText("Every boss killed in a keystone spins the lever. Three of a kind raises every reel one step.\nHover a reel, Hold or Re-spin to see exactly what it does.")
+    page.hint:SetText("Every boss killed in a keystone spins the lever. Three of a kind raises every reel one step.\nGo deeper for more: Descent floor 2 spins twice per boss, floor 3 three times, and so on.\nHover a reel, Hold or Re-spin to see exactly what it does.")
 end
 
 local function RefreshLever(page)
