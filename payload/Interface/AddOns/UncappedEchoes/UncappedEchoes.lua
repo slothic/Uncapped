@@ -119,6 +119,32 @@ end
 -- ---------------------------------------------------------------------------
 -- One reel widget, used by both the strip and the window
 -- ---------------------------------------------------------------------------
+-- Players asked on day one whether a reel has to be collected. It does not, and the
+-- tooltip says so in as many words: what landed is already on the character.
+local function ReelTooltip(self)
+    local reel = self.reel
+    if not reel then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if reel.echo then
+        GameTooltip:AddLine("Boss Echo", 0.90, 0.80, 0.50)
+        GameTooltip:AddLine("Unlocked for your whole account. Nothing to collect.", 0.25, 1, 0.25, true)
+        GameTooltip:AddLine("Wear it on the Echoes tab. A re-spin never touches this reel.", 1, 1, 1, true)
+    else
+        local q = RARITY[reel.result] or RARITY[0]
+        GameTooltip:AddLine(SpellName(reel.spell), q.r, q.g, q.b)
+        if reel.applied > 0 then
+            GameTooltip:AddLine("+" .. Pct(reel.applied) .. " damage with this spell.", 1, 1, 1, true)
+            GameTooltip:AddLine("Already yours: permanent on this character and active right now. Nothing to click.", 0.25, 1, 0.25, true)
+        else
+            GameTooltip:AddLine("This spell's bonus is at its ceiling, so the reel added nothing to it."
+                .. (reel.anima > 0 and (" It paid " .. Comma(reel.anima) .. " Anima instead.") or ""), 1, 1, 1, true)
+            GameTooltip:AddLine("Deeper keys raise the ceiling. See the Bonuses tab.", 0.7, 0.7, 0.7, true)
+        end
+        GameTooltip:AddLine("Only a re-spin without Hold ticked would swap this reel for a new roll.", 0.7, 0.7, 0.7, true)
+    end
+    GameTooltip:Show()
+end
+
 local function CreateReel(parent, size, withText)
     local f = CreateFrame("Frame", nil, parent)
     f:SetWidth(size + 12); f:SetHeight(size + 12)
@@ -146,12 +172,16 @@ local function CreateReel(parent, size, withText)
         f.value = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         f.value:SetPoint("TOP", f.rarity, "BOTTOM", 0, -3)
         f.value:SetWidth(size + 80)
+        f:EnableMouse(true)
+        f:SetScript("OnEnter", ReelTooltip)
+        f:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
     return f
 end
 
 -- Show a reel's final result. `reel` is nil for an empty widget.
 local function PaintReel(f, reel)
+    f.reel = reel
     if not reel then
         f.icon:SetTexture(QUESTION)
         f.glow:Hide()
@@ -205,6 +235,14 @@ local function BuildStrip()
     strip:SetBackdropBorderColor(0.55, 0.42, 0.80)
     strip:EnableMouse(true)
     strip:SetScript("OnMouseUp", function() E.Toggle(true) end)
+    strip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("The lever", 0.90, 0.80, 0.50)
+        GameTooltip:AddLine("Whatever lands here is added to your character for good, the moment the reels stop. Nothing to click.", 0.25, 1, 0.25, true)
+        GameTooltip:AddLine("Click to open the lever window.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    strip:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     strip.title = strip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     strip.title:SetPoint("TOP", 0, -8)
@@ -314,6 +352,11 @@ driver:SetScript("OnUpdate", function(_, elapsed)
 end)
 
 local function Enqueue(spin)
+    if not E.toldPassive then
+        -- Once per session, in chat: the question every new player has about the lever.
+        E.toldPassive = true
+        Print("Lever bonuses are permanent and already on your character the moment the reels stop. Nothing to click. /echoes shows them all.")
+    end
     if UncappedEchoesDB and UncappedEchoesDB.strip == false then
         -- Strip off: the result still has to reach the player, so it goes to chat.
         Print((E.bossName[spin.boss] or "Boss") .. " +" .. spin.level .. ":  " .. Summary(spin))
@@ -391,11 +434,47 @@ local function BuildLever(page)
             E.hold[i] = self:GetChecked() and true or false
             E.Refresh()
         end)
+        cb:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Hold", 0.90, 0.80, 0.50)
+            GameTooltip:AddLine("Only matters if you pay for a re-spin.", 1, 1, 1, true)
+            GameTooltip:AddLine("Ticked: this reel stays exactly as it is.", 0.25, 1, 0.25, true)
+            GameTooltip:AddLine("Not ticked: the re-spin throws this reel's bonus away and rolls a new spell and rarity in its place. The new one can be worse.", 1, 0.55, 0.25, true)
+            GameTooltip:AddLine("Holding one reel costs nothing extra. Holding two doubles the price.", 1, 1, 1, true)
+            GameTooltip:AddLine("You never need Hold to keep a bonus. If you do not re-spin, everything shown is already yours.", 0.7, 0.7, 0.7, true)
+            GameTooltip:Show()
+        end)
+        cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
         page.holds[i] = cb
     end
 
     page.respin = Button(page, "Re-spin", 220, 24)
     page.respin:SetPoint("BOTTOM", 0, 44)
+    page.respin:HookScript("OnEnter", function(self)
+        local spin = E.spins[E.viewIndex]
+        if not spin then return end
+        local held = 0
+        for i = 1, 3 do
+            if E.hold[i] then held = held + 1 end
+        end
+        local left = math.max((E.cfg.respinMax or 5) - (spin.respins or 0), 0)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Re-spin (optional)", 0.90, 0.80, 0.50)
+        GameTooltip:AddLine("Pay Anima to roll this spin again.", 1, 1, 1, true)
+        GameTooltip:AddLine("Reels with Hold ticked stay as they are.", 0.25, 1, 0.25, true)
+        GameTooltip:AddLine("Every other reel loses its current bonus and gets a new roll, which can be better or worse.", 1, 0.55, 0.25, true)
+        GameTooltip:AddLine("Price now: " .. Comma((spin.cost or 0) * math.max(held, 1))
+            .. " Anima. It doubles after each re-spin of this spin.", 1, 1, 1, true)
+        GameTooltip:AddLine("Re-spins left on this spin: " .. left .. " of " .. (E.cfg.respinMax or 5) .. ".", 1, 1, 1, true)
+        GameTooltip:AddLine("Skip it and you lose nothing: the bonuses shown are already on your character.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    page.respin:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- The one line that answers "do I have to do anything?", right above the button.
+    page.owned = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    page.owned:SetPoint("BOTTOM", page.respin, "TOP", 0, 14)
+    page.owned:SetWidth(WIN_W - 40)
     page.respin:SetScript("OnClick", function()
         local spin = E.spins[E.viewIndex]
         if not spin then return end
@@ -406,10 +485,11 @@ local function BuildLever(page)
         Send("ECHORESPIN:" .. spin.id .. ":" .. mask)
     end)
 
-    page.hint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    page.hint = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     page.hint:SetPoint("BOTTOM", 0, 10)
     page.hint:SetWidth(WIN_W - 40)
-    page.hint:SetText("Every boss killed in a keystone spins the lever. Three of a kind raises every reel one step.\nTick Hold on the reels you want to keep, then pay Anima to spin the rest again.")
+    page.hint:SetTextColor(0.72, 0.72, 0.72)
+    page.hint:SetText("Every boss killed in a keystone spins the lever. Three of a kind raises every reel one step.\nHover a reel, Hold or Re-spin to see exactly what it does.")
 end
 
 local function RefreshLever(page)
@@ -419,8 +499,11 @@ local function RefreshLever(page)
         page.count:SetText("Kill a boss in a keystone.")
         for i = 1, 3 do PaintReel(page.reels[i], nil); page.holds[i]:Hide() end
         page.respin:Hide()
+        page.owned:SetText("")
         return
     end
+
+    local canRespin = spin.cost and spin.cost > 0
 
     page.head:SetText((E.bossName[spin.boss] or "Boss") .. "  |cffffffff+" .. spin.level .. "|r")
     page.count:SetText("Spin " .. E.viewIndex .. " of " .. #E.spins
@@ -432,7 +515,9 @@ local function RefreshLever(page)
         local reel = spin.reels[i]
         PaintReel(page.reels[i], reel)
         local cb = page.holds[i]
-        if reel.echo then
+        if reel.echo or not canRespin then
+            -- Nothing to hold against: an Echo reel is always kept, and a spin with no
+            -- re-spins left cannot change at all.
             cb:Hide()
             E.hold[i] = false
         else
@@ -442,12 +527,16 @@ local function RefreshLever(page)
         end
     end
 
-    if spin.cost and spin.cost > 0 then
+    local yours = "|cff40ff40Already yours.|r These bonuses are permanent and active right now.\n"
+    if canRespin then
         local cost = spin.cost * math.max(held, 1)
+        local left = math.max((E.cfg.respinMax or 5) - (spin.respins or 0), 0)
         SetLabel(page.respin, "Re-spin for " .. Comma(cost) .. " Anima")
         page.respin:Show()
+        page.owned:SetText(yours .. "Re-spinning is optional. Re-spins left on this spin: " .. left .. ".")
     else
         page.respin:Hide()
+        page.owned:SetText(yours .. "This spin has no re-spins left.")
     end
 end
 
