@@ -1993,6 +1993,18 @@
       "size": 124629
     },
     {
+      "path": "Interface/AddOns/UncappedEchoes/UncappedEchoes.lua",
+      "url": "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedEchoes/UncappedEchoes.lua",
+      "sha256": "4cce8d04746912ef0587e306fc1866c07a417d46f4b3c3d6da3023a1fad10b67",
+      "size": 32775
+    },
+    {
+      "path": "Interface/AddOns/UncappedEchoes/UncappedEchoes.toc",
+      "url": "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedEchoes/UncappedEchoes.toc",
+      "sha256": "ee1476eacfe976abf488de4719ac891b5e13e736f80a7476b6770de3aab22ca9",
+      "size": 210
+    },
+    {
       "path": "Interface/AddOns/UncappedGCD/UncappedGCD_Data.lua",
       "url": "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedGCD/UncappedGCD_Data.lua",
       "sha256": "12ddf5df7022a6a89aae571c031516a49b33926641738131e1353ce91839242f",
@@ -4854,7 +4866,8 @@
     "UncappedTransmogData",
     "UncappedQuestData",
     "PicoIDData",
-    "UncappedHPTrace"
+    "UncappedHPTrace",
+    "UncappedEchoes"
   ],
   "forceDisableAddOns": [
     "QuestHelper",
@@ -4893,6 +4906,7 @@
     "Interface/AddOns/UncappedBugReporter",
     "Interface/AddOns/UncappedShieldBar",
     "Interface/AddOns/UncappedHPTrace",
+    "Interface/AddOns/UncappedEchoes",
     "Interface/AddOns/UncappedLootFeed",
     "Interface/AddOns/UncappedLootFeedSources",
     "Interface/AddOns/UncappedTransmogData",

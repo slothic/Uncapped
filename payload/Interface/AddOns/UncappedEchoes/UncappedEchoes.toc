@@ -1,0 +1,8 @@
+## Interface: 30300
+## Title: Uncapped Echoes
+## Notes: The lever and Boss Echoes. /echoes
+## Author: Uncapped
+## Version: 1.0
+## OptionalDeps: UncappedUI
+## SavedVariables: UncappedEchoesDB
+UncappedEchoes.lua
