@@ -132,6 +132,11 @@ local function ReelTooltip(self)
     else
         local q = RARITY[reel.result] or RARITY[0]
         GameTooltip:AddLine(SpellName(reel.spell), q.r, q.g, q.b)
+        if reel.base < reel.result then
+            local b = RARITY[reel.base] or RARITY[0]
+            GameTooltip:AddLine("All three reels rolled " .. b.name .. ", so each one went up a step to "
+                .. q.name .. ".", 1, 0.82, 0, true)
+        end
         if reel.applied > 0 then
             GameTooltip:AddLine("+" .. Pct(reel.applied) .. " damage with this spell.", 1, 1, 1, true)
             GameTooltip:AddLine("Already yours: permanent on this character and active right now. Nothing to click.", 0.25, 1, 0.25, true)
@@ -198,7 +203,16 @@ local function PaintReel(f, reel)
 
     if f.name then
         f.name:SetText(reel.echo and "Boss Echo" or SpellName(reel.spell))
-        f.rarity:SetText(q.name)
+        -- TSP, 2026-12-18: three Commons that had stepped up showed as three plain
+        -- Uncommons on different spells, and "three of a kind" read as a false alarm.
+        -- A reel that was raised now shows what it rolled and what it became.
+        if not reel.echo and reel.base < reel.result then
+            local b = RARITY[reel.base] or RARITY[0]
+            f.rarity:SetText(string.format("|cff%02x%02x%02x%s|r |cffffffff>|r %s",
+                math.floor(b.r * 255), math.floor(b.g * 255), math.floor(b.b * 255), b.name, q.name))
+        else
+            f.rarity:SetText(q.name)
+        end
         f.rarity:SetTextColor(q.r, q.g, q.b)
         if reel.echo then
             f.value:SetText("|cffe6cc80Echo unlocked|r")
@@ -338,7 +352,10 @@ driver:SetScript("OnUpdate", function(_, elapsed)
             LandReel(i)
             if i == 3 then
                 strip.sub:SetText(Summary(anim.spin))
-                if anim.spin.triple then Print("Three of a kind. Every reel went up one step.") end
+                if anim.spin.triple then
+                    local b = RARITY[anim.spin.reels[1].base] or RARITY[0]
+                    Print("All three reels rolled " .. b.name .. " (same rarity). Every reel went up one step.")
+                end
                 if E.window and E.window:IsShown() then E.Refresh() end
             end
         end
@@ -491,7 +508,7 @@ local function BuildLever(page)
     page.hint:SetPoint("BOTTOM", 0, 10)
     page.hint:SetWidth(WIN_W - 40)
     page.hint:SetTextColor(0.72, 0.72, 0.72)
-    page.hint:SetText("Every boss killed in a keystone spins the lever. Three of a kind raises every reel one step.\nGo deeper for more: Descent floor 2 spins twice per boss, floor 3 three times, and so on.\nHover a reel, Hold or Re-spin to see exactly what it does.")
+    page.hint:SetText("Every keystone boss kill spins the lever. Three reels of the same rarity raise each one a step.\nGo deeper for more: Descent floor 2 spins twice per boss, floor 3 three times, and so on.\nHover a reel, Hold or Re-spin to see exactly what it does.")
 end
 
 local function RefreshLever(page)

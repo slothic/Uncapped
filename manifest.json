@@ -1995,8 +1995,8 @@
     {
       "path": "Interface/AddOns/UncappedEchoes/UncappedEchoes.lua",
       "url": "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedEchoes/UncappedEchoes.lua",
-      "sha256": "a9ab5158f18120f504e67d8bd715dd03ec7a988bb5b763465dafd952edc01449",
-      "size": 38594
+      "sha256": "a32b7c8982daff021cde5209069e34d2a3bdf64a37122b955994786b00c96a4c",
+      "size": 39585
     },
     {
       "path": "Interface/AddOns/UncappedEchoes/UncappedEchoes.toc",
