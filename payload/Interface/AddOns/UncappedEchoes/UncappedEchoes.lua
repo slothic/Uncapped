@@ -139,7 +139,7 @@ local function ReelTooltip(self)
         end
         if reel.applied > 0 then
             GameTooltip:AddLine("+" .. Pct(reel.applied) .. " damage with this spell.", 1, 1, 1, true)
-            GameTooltip:AddLine("Already yours: permanent on this character and active right now. Nothing to click.", 0.25, 1, 0.25, true)
+            GameTooltip:AddLine("Permanent on this character. Applies in keystones only.", 0.25, 1, 0.25, true)
         else
             GameTooltip:AddLine("This spell's bonus is at its ceiling, so the reel added nothing to it."
                 .. (reel.anima > 0 and (" It paid " .. Comma(reel.anima) .. " Anima instead.") or ""), 1, 1, 1, true)
@@ -546,7 +546,7 @@ local function RefreshLever(page)
         end
     end
 
-    local yours = "|cff40ff40Already yours.|r These bonuses are permanent and active right now.\n"
+    local yours = "|cff40ff40Already yours.|r Permanent bonuses apply in keystones only.\n"
     if canRespin then
         local cost = spin.cost * math.max(held, 1)
         local left = math.max((E.cfg.respinMax or 5) - (spin.respins or 0), 0)
@@ -569,14 +569,38 @@ local function OwnedSorted()
     return list
 end
 
+local function EchoStatus(boss, e)
+    if e.on == 0 then return "Switched off for now." end
+    for i = 1, 3 do
+        if E.load[i] == boss then
+            if bit.band(E.load.dormant or 0, 2 ^ (i - 1)) ~= 0 then
+                return "Dormant. Check your spec and earlier slots for the same kind of Echo."
+            end
+            if not IsInInstance() or E.keyLevel == 0 then
+                return "Equipped but inactive. Enter a keystone to use it."
+            end
+            if E.keyLevel then return "Active in this +" .. E.keyLevel .. " keystone.", true end
+            return "Equipped. Works only in keystones."
+        end
+    end
+    return "Equip this Echo to use it in keystones."
+end
+
 local function EchoTooltip(owner, boss)
     local e = E.owned[boss]
     if not e then return end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Echo of " .. (e.name or "?"), 0.90, 0.80, 0.50)
     GameTooltip:AddLine((THEME[e.theme] or "Echo") .. "   Rank " .. (e.rank or 0), 0.8, 0.8, 0.8)
+    local status, active = EchoStatus(boss, e)
+    if active then GameTooltip:AddLine(status, 0.25, 1, 0.25, true)
+    else GameTooltip:AddLine(status, 1, 0.76, 0.35, true) end
     if e.text and e.text ~= "" then GameTooltip:AddLine(e.text, 1, 1, 1, true) end
-    if e.on == 0 then GameTooltip:AddLine("Switched off for now.", 1, 0.3, 0.3) end
+    if e.theme == 9 then
+        GameTooltip:AddLine("Look for the delayed hit under the original spell in the combat log.", 0.72, 0.72, 0.72, true)
+    elseif e.theme == 7 then
+        GameTooltip:AddLine("Requires Multicast. Look for the same spell hitting other enemies already in combat.", 0.72, 0.72, 0.72, true)
+    end
     GameTooltip:Show()
 end
 
@@ -605,7 +629,7 @@ local function BuildEchoes(page)
 
     page.help = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     page.help:SetPoint("TOPLEFT", 10, -66)
-    page.help:SetText("Pick a slot, then click an Echo to wear it. Right-click a slot to empty it.")
+    page.help:SetText("Keystones only. Pick a slot, then an Echo. Right-click a slot to clear it.")
 
     page.rows, page.offset = {}, 0
     for i = 1, ROWS do
@@ -798,6 +822,7 @@ function E.Toggle(forceShow)
         win:Hide()
         return
     end
+    E.keyLevel = nil
     win:Show()
     Send("ECHOOPEN")
     ShowTab(E.tab)
@@ -899,6 +924,8 @@ local function Handle(msg)
         end
         E.Refresh()
 
+    elseif cmd == "ECHOKEY" then
+        E.keyLevel = tonumber(body)
     elseif cmd == "ECHOLOAD" then
         local a, b, c, dormant = string.match(body, "^(%d+):(%d+):(%d+):(%d+)$")
         if a then
@@ -926,13 +953,22 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("CHAT_MSG_ADDON")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:SetScript("OnEvent", function(_, event, a1, a2)
     if event == "ADDON_LOADED" then
         if a1 == ADDON then
             UncappedEchoesDB = UncappedEchoesDB or {}
         end
-    elseif a1 == PIPE_PREFIX and a2 and string.sub(a2, 1, 4) == "ECHO" then
-        Handle(a2)
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        E.keyLevel = nil
+    elseif a1 == PIPE_PREFIX and a2 then
+        if string.sub(a2, 1, 4) == "ECHO" then
+            Handle(a2)
+        elseif a2 == "UMZ" or string.sub(a2, 1, 4) == "UMX:" then
+            E.keyLevel = 0
+        elseif string.sub(a2, 1, 4) == "UMS:" then
+            E.keyLevel = tonumber(a2:match("^UMS:%d+:(%d+):"))
+        end
     end
 end)
 
