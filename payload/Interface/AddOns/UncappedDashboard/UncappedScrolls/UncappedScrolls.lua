@@ -151,7 +151,7 @@ local BULK_SCROLLS = {
     -- way and clicking a thousand of them is exactly as much of an evening.
     -- Last, so the rows players already know do not shift under them.
     { entry = 500201, name = "Wildcard Transmog Scroll" },
-    -- #1350: completed routes only; up to 500 independent socket rolls per press.
+    -- #1350: completed routes only; each map keeps its independent socket odds.
     { entry = 500200, name = "Sealed Traveler's Map" },
 }
 local bulkRows = {}
@@ -191,47 +191,41 @@ local function hideBulkRows()
     end
 end
 
---[[ ⚠ A CONFIRMATION, BECAUSE THIS DESTROYS ITEMS.
+-- One stack per confirmation. The server may finish it immediately, or
+-- acknowledge a smaller slice. Only a matching reply can start another slice.
+local MAX_CONFIRMED = 100000000
+local bulk, nextPress = nil, 0
+local function sendSlice()
+    local n = math.min(bulk.left, GetItemCount(bulk.entry) or 0)
+    if n < 1 then bulk = nil; return end
+    bulk.left, bulk.waiting, bulk.deadline = n, true, GetTime() + 15
+    nextPress = GetTime() + 3.25
+    SendAddonMessage(TRANSPORT_PREFIX, "SCRALL:" .. bulk.entry .. ":" .. n, "WHISPER", UnitName("player"))
+end
 
-     Every scroll in the stack is spent in one server call and there is no undo.
-     The count and the item name are both in the sentence -- a bare "Are you
-     sure?" over a stack of 300 Scrolls of Fortune is not consent to anything.
+local function confirmBulk(self, data)
+    local d = data or (self and self.data)
+    if bulk or not d or not d.entry or not d.count or not frame or not frame:IsVisible() then return end
+    bulk = { entry = d.entry, left = d.count, spent = 0 }
+    if GetTime() >= nextPress then sendSlice() end
+end
 
-     3.3.5a hands the payload through differently depending on how the dialog was
-     raised, so `data` is read from either place -- same shape as the Soulforge
-     dialogs. ]]
-StaticPopupDialogs["UNCAPPED_SCROLLS_USE_ALL"] = {
-    text = "Use all |cffffffff%d|r %s?\n\nThey are consumed immediately and cannot be recovered.",
-    button1 = ACCEPT,
-    button2 = CANCEL,
-    OnAccept = function(self, data)
-        local d = data or (self and self.data)
-        if not d or not d.entry then return end
-        -- Same call shape as the ICSC toggle below: the shared client -> server
-        -- transport, whispered to yourself.
-        SendAddonMessage(TRANSPORT_PREFIX, "SCRALL:" .. d.entry, "WHISPER", UnitName("player"))
-    end,
-    timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1,
-}
+local function bulkDialog(text)
+    return {
+        text = text .. "\n\nKeep Soul Scrolls open for large batches. Closing it stops future batches.",
+        button1 = ACCEPT, button2 = CANCEL, OnAccept = confirmBulk,
+        timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1,
+    }
+end
 
-StaticPopupDialogs["UNCAPPED_MAPS_USE_ALL"] = {
-    text = "Use up to |cffffffff%d|r %s from your bags?\n\nRequires every eligible flight path. Each map keeps its normal socket-scroll chance and is consumed even when it awards nothing.",
-    button1 = ACCEPT, button2 = CANCEL,
-    OnAccept = StaticPopupDialogs["UNCAPPED_SCROLLS_USE_ALL"].OnAccept,
-    timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1,
-}
+StaticPopupDialogs["UNCAPPED_SCROLLS_USE_ALL"] = bulkDialog(
+    "Use up to |cffffffff%d|r %s from your bags? Used scrolls cannot be recovered.")
+StaticPopupDialogs["UNCAPPED_MAPS_USE_ALL"] = bulkDialog(
+    "Use up to |cffffffff%d|r %s from your bags?\n\nRequires all eligible flight paths. Each map rolls for a socket scroll. Misses consume maps too.")
 
 local wildcardHelp = "Unlocks eligible appearances first. Each extra scroll is consumed for a separate 0.5% chance at one Scroll of Socket, even in the batch that finishes your collection."
-StaticPopupDialogs["UNCAPPED_WILDCARDS_USE_ALL"] = {
-    text = "Use up to |cffffffff%d|r %s from your bags?\n\nUnlocks appearances first. Each extra scroll has a 0.5%% chance at one Scroll of Socket. Misses also consume scrolls.",
-    button1 = ACCEPT, button2 = CANCEL,
-    OnAccept = function(self, data)
-        local d = data or (self and self.data)
-        if not d or not d.count then return end
-        SendAddonMessage(TRANSPORT_PREFIX, "SCRALL:500201:" .. d.count, "WHISPER", UnitName("player"))
-    end,
-    timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1,
-}
+StaticPopupDialogs["UNCAPPED_WILDCARDS_USE_ALL"] = bulkDialog(
+    "Use up to |cffffffff%d|r %s from your bags?\n\nUnlocks appearances first. Each extra scroll has a 0.5%% chance at one Scroll of Socket. Misses also consume scrolls.")
 
 local function WildcardTooltip(tip)
     local _, link = tip:GetItem()
@@ -451,11 +445,7 @@ local function Render()
                 -- number the confirmation is about to quote back, so it should be
                 -- the number under the cursor.
                 row.btn.entry, row.btn.count, row.btn.scrollName = h.entry, h.count, h.name
-                if h.entry == 500201 then
-                    row.btn:SetText(string.format("Use (%d)", math.min(h.count, 500)))
-                else
-                    row.btn:SetText(string.format("Use all (%d)", h.count))
-                end
+                row.btn:SetText(string.format("Use (%d)", math.min(h.count, MAX_CONFIRMED)))
                 row.btn:Show()
 
                 y = y - BULK_H
@@ -503,7 +493,18 @@ local function BuildFrame(parent)
     frame = CreateFrame("Frame", "UncappedScrollsFrame", parent or UIParent)
     -- 3.3.5a has no C_Timer, so the timeout is an OnUpdate accumulator -- the
     -- standard shape on this client. It idles unless a request is outstanding.
+    frame:SetScript("OnHide", function() bulk = nil end)
     frame:SetScript("OnUpdate", function(_, elapsed)
+        if bulk then
+            if bulk.waiting and GetTime() >= bulk.deadline then
+                -- A lost reply might still represent a successful spend.
+                -- Never retry a request without its acknowledgement.
+                bulk = nil
+                DEFAULT_CHAT_FRAME:AddMessage(COLOR_HEAD .. "[Scrolls]|r No reply. Check your bags before trying again.")
+            elseif not bulk.waiting and GetTime() >= nextPress then
+                sendSlice()
+            end
+        end
         if not requested then return end
         waited = waited + (elapsed or 0)
         if waited < REPLY_TIMEOUT then return end
@@ -543,27 +544,22 @@ local function BuildFrame(parent)
         btn:SetHeight(20)
         btn:SetText("Use all")
         btn:SetScript("OnClick", function(self)
-            -- Re-read nothing here: `count` was written by the same Render pass
-            -- that drew this label, and the confirmation quotes it. If the stack
-            -- moved in between, the SERVER uses whatever is actually there -- the
-            -- number in the dialog is a description, never an instruction.
-            if not self.entry or (self.count or 0) <= 0 then return end
-            if self.entry == 500201 then
-                local n = math.min(self.count, 500)
-                StaticPopup_Show("UNCAPPED_WILDCARDS_USE_ALL", n, self.scrollName or "Wildcard Transmog Scrolls", { count = n })
+            if bulk then
+                DEFAULT_CHAT_FRAME:AddMessage(COLOR_HEAD .. "[Scrolls]|r A batch is running. Close Soul Scrolls to stop future batches.")
                 return
             end
-            local isMap = self.entry == 500200
-            StaticPopup_Show(isMap and "UNCAPPED_MAPS_USE_ALL" or "UNCAPPED_SCROLLS_USE_ALL",
-                isMap and math.min(self.count, 500) or self.count,
-                self.scrollName or "scrolls", { entry = self.entry })
+            if not self.entry or (self.count or 0) <= 0 then return end
+            local n = math.min(self.count, MAX_CONFIRMED)
+            local dialog = self.entry == 500201 and "UNCAPPED_WILDCARDS_USE_ALL"
+                or self.entry == 500200 and "UNCAPPED_MAPS_USE_ALL" or "UNCAPPED_SCROLLS_USE_ALL"
+            StaticPopup_Show(dialog, n, self.scrollName or "scrolls", { entry = self.entry, count = n })
         end)
         btn:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(self.scrollName or "Use all", 1, 1, 1)
-            GameTooltip:AddLine(self.entry == 500201 and ("Uses up to 500 from your bags. " .. wildcardHelp) or self.entry == 500200 and
-                "Uses up to 500 maps from your bags after every eligible flight path is known. Each keeps its normal socket-scroll chance. Maps are consumed even when they award nothing." or
-                "Uses every one of these in your bags, in one go.",
+            GameTooltip:AddLine(self.entry == 500201 and wildcardHelp or self.entry == 500200 and
+                "Uses maps from your bags after every eligible flight path is known. Each keeps its normal socket-scroll chance. Maps are consumed even when they award nothing." or
+                "Uses the displayed count from your bags. Large batches continue while this tab stays open.",
                 0.8, 0.8, 0.8, true)
             GameTooltip:AddLine("They are destroyed. You are asked to confirm first.",
                 1, 0.5, 0.4, true)
@@ -613,7 +609,7 @@ comms:RegisterEvent("CHAT_MSG_ADDON")
 -- the only thing that can move them. Gated on the window being open and doing
 -- nothing but a local repaint -- no message is sent from here.
 comms:RegisterEvent("BAG_UPDATE")
-comms:SetScript("OnEvent", function(_, event, a1, a2)
+comms:SetScript("OnEvent", function(_, event, a1, a2, channel, sender)
     if event == "BAG_UPDATE" then
         -- ⚠ IsVisible, not IsShown. This panel is a Dashboard tab: EmbedInto shows
         --   the frame once and the Dashboard hides the GROUP around it, so IsShown
@@ -627,45 +623,28 @@ comms:SetScript("OnEvent", function(_, event, a1, a2)
     if prefix ~= ADDON_PIPE_PREFIX or not text then return end
     if text:sub(1, 3) ~= "SCR" then return end
 
-    --[[ [#1092] SCRDONE:<itemEntry>:<used>:<held> -- the mass-consume reply.
+    local entry, spent, left = text:match("^SCRMORE:(%d+):(%d+):(%d+)$")
+    if entry then
+        if channel ~= "WHISPER" or sender ~= UnitName("player") then return end
+        if not bulk or not bulk.waiting or tonumber(entry) ~= bulk.entry then return end
+        spent, left = tonumber(spent), tonumber(left)
+        if spent < 1 or left < 1 or spent + left > bulk.left then return end
+        bulk.spent, bulk.left, bulk.waiting = bulk.spent + spent, left, false
+        nextPress = GetTime() + 3.25
+        DEFAULT_CHAT_FRAME:AddMessage(string.format("%s[Scrolls]|r %s · %d used, %d queued. Close Soul Scrolls to stop.",
+            COLOR_HEAD, bulkName(bulk.entry), bulk.spent, bulk.left))
+        return
+    end
 
-         ★ MATCHED BEFORE THE BURST ACCUMULATOR BELOW, deliberately. Every other
-           SCR verb belongs to a status burst and opens `pending` on arrival; this
-           one is an answer to an action and carries none of that data. Letting it
-           fall through would open an accumulator that no SCREND ever closes, and
-           the next real burst would then be merged into it instead of replacing
-           it.
-
-         ★★ [#1247] THREE FIELDS, NOT TWO -- AND THIS BLOCK HAD NEVER RUN, ONCE,
-           FOR ANYONE. The server has built SCRDONE with three fields since the verb
-           shipped (scroll_status_comms.cpp, "SCRDONE:{}:{}:{}"), while the pattern
-           here was the anchored two-field "^SCRDONE:(%d+):(%d+)$". An anchored match
-           with a trailing ":<held>" left over does not match -- so every press, for
-           every player, fell straight through this branch: no acknowledgement line,
-           no Render(), no Request(). The panel looked like it worked only because
-           the server's ordinary status burst follows a moment later.
-
-           The comment that stood here described the two-field wire as if it were
-           correct, which is exactly what let a dead branch survive being read. The
-           format is now written out at the top of this block for the next reader,
-           and it is the one the server actually sends.
-
-         `used` is what the server ACTUALLY spent, which is not necessarily what the
-         button offered -- the stack can move between the click and the call, a
-         Scroll of Mastery with nothing left to raise is CONVERTED into a Scroll of
-         the Delver instead of applied ([#986] / [#1247]) and still counts as spent,
-         and a Contagion already at its cap refuses outright.
-
-         `held` is what remains AFTER, counted server-side across bags and bank and
-         deliberately NOT the Vault. It is authoritative where our own GetItemCount
-         is merely local, so it is the number the acknowledgement quotes and the
-         number that tells "spent none because you had none" apart from "spent none
-         because none of them could do anything". ]]
     local doneEntry, doneUsed, doneHeld = text:match("^SCRDONE:(%d+):(%d+):(%d+)$")
     if doneEntry then
         doneEntry = tonumber(doneEntry)
         doneUsed  = tonumber(doneUsed) or 0
         doneHeld  = tonumber(doneHeld) or 0
+        if bulk and bulk.entry == doneEntry then
+            doneUsed = doneUsed + bulk.spent
+            bulk = nil
+        end
         local nm = bulkName(doneEntry)
         if doneUsed > 0 then
             local left = (doneHeld > 0)
@@ -689,7 +668,8 @@ comms:SetScript("OnEvent", function(_, event, a1, a2)
         -- right again once the server has re-sent them. Render() first so the
         -- button labels drop immediately; Request() repaints the rest when it lands.
         if frame and frame:IsShown() then Render() end
-        Request()
+        -- Ordinary bonus scrolls receive the status burst from the server.
+        -- Maps and Wildcards only need the bag repaint above.
         return
     end
 
