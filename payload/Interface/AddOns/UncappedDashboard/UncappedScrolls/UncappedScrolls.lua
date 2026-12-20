@@ -126,8 +126,8 @@ local Request
         item and ask; the consuming has to happen server-side, in one message.
 
      ⚠ BULK-SAFE ENTRIES ONLY, AND THE LIST IS NOT A CONVENIENCE.
-        Three of the ten scrolls open a CLIENT PICKER when used and consume
-        nothing at the moment of use -- Transmog (500201), Extraction (500208)
+        Two scrolls open a CLIENT PICKER when used and consume
+        nothing at the moment of use -- Extraction (500208)
         and Socket (500209). Firing 200 of those server-side either does nothing
         200 times or destroys 200 scrolls for one picker, and neither is a thing
         a player asked for. They are absent from this table on purpose; do not
@@ -220,6 +220,27 @@ StaticPopupDialogs["UNCAPPED_MAPS_USE_ALL"] = {
     OnAccept = StaticPopupDialogs["UNCAPPED_SCROLLS_USE_ALL"].OnAccept,
     timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1,
 }
+
+local wildcardHelp = "Unlocks eligible appearances first. Each extra scroll is consumed for a separate 0.5% chance at one Scroll of Socket, even in the batch that finishes your collection."
+StaticPopupDialogs["UNCAPPED_WILDCARDS_USE_ALL"] = {
+    text = "Use up to |cffffffff%d|r %s from your bags?\n\nUnlocks appearances first. Each extra scroll has a 0.5%% chance at one Scroll of Socket. Misses also consume scrolls.",
+    button1 = ACCEPT, button2 = CANCEL,
+    OnAccept = function(self, data)
+        local d = data or (self and self.data)
+        if not d or not d.count then return end
+        SendAddonMessage(TRANSPORT_PREFIX, "SCRALL:500201:" .. d.count, "WHISPER", UnitName("player"))
+    end,
+    timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1,
+}
+
+local function WildcardTooltip(tip)
+    local _, link = tip:GetItem()
+    if link and link:match("item:(%d+)") == "500201" then
+        tip:AddLine(wildcardHelp, 1, 0.82, 0.35, true)
+    end
+end
+GameTooltip:HookScript("OnTooltipSetItem", WildcardTooltip)
+ItemRefTooltip:HookScript("OnTooltipSetItem", WildcardTooltip)
 
 -- Body lines: a fixed column of font strings, filled top-down by Render(). Using
 -- a fixed pool rather than creating strings per refresh keeps the window from
@@ -430,7 +451,11 @@ local function Render()
                 -- number the confirmation is about to quote back, so it should be
                 -- the number under the cursor.
                 row.btn.entry, row.btn.count, row.btn.scrollName = h.entry, h.count, h.name
-                row.btn:SetText(string.format("Use all (%d)", h.count))
+                if h.entry == 500201 then
+                    row.btn:SetText(string.format("Use (%d)", math.min(h.count, 500)))
+                else
+                    row.btn:SetText(string.format("Use all (%d)", h.count))
+                end
                 row.btn:Show()
 
                 y = y - BULK_H
@@ -523,6 +548,11 @@ local function BuildFrame(parent)
             -- moved in between, the SERVER uses whatever is actually there -- the
             -- number in the dialog is a description, never an instruction.
             if not self.entry or (self.count or 0) <= 0 then return end
+            if self.entry == 500201 then
+                local n = math.min(self.count, 500)
+                StaticPopup_Show("UNCAPPED_WILDCARDS_USE_ALL", n, self.scrollName or "Wildcard Transmog Scrolls", { count = n })
+                return
+            end
             local isMap = self.entry == 500200
             StaticPopup_Show(isMap and "UNCAPPED_MAPS_USE_ALL" or "UNCAPPED_SCROLLS_USE_ALL",
                 isMap and math.min(self.count, 500) or self.count,
@@ -531,7 +561,7 @@ local function BuildFrame(parent)
         btn:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(self.scrollName or "Use all", 1, 1, 1)
-            GameTooltip:AddLine(self.entry == 500200 and
+            GameTooltip:AddLine(self.entry == 500201 and ("Uses up to 500 from your bags. " .. wildcardHelp) or self.entry == 500200 and
                 "Uses up to 500 maps from your bags after every eligible flight path is known. Each keeps its normal socket-scroll chance. Maps are consumed even when they award nothing." or
                 "Uses every one of these in your bags, in one go.",
                 0.8, 0.8, 0.8, true)
