@@ -2,7 +2,7 @@
 
      Every boss killed in a keystone spins the lever: three reels, each a spell and a
      rarity. The server rolls and applies the result; this addon only shows it, and sends
-     three requests: open, re-spin and wear. The protocol is documented at the top of
+     requests to open, re-spin, wear and choose a talent tree. The protocol is at the top of
      modules/mod-boss-echoes/src/boss_echoes_comms.cpp and must be changed in both places.
 
      ★ The spin is shown twice on purpose. A small strip near the top of the screen plays
@@ -45,6 +45,7 @@ local ERRORS = {
     nothing = "Nothing to re-spin: every reel is held.",
     anima   = "Not enough Anima for that re-spin.",
     slot    = "That slot is not available.",
+    tree    = "Choose Auto or one of your three talent trees.",
     combat  = "You cannot change Echoes in combat.",
     notowned = "You have not unlocked that Echo.",
     parse   = "The server did not understand that request.",
@@ -560,7 +561,17 @@ local function RefreshLever(page)
 end
 
 -- ---- page 2: Echoes ---------------------------------------------------------
-local ROWS = 8
+local ROWS = 7
+
+local function TreeName(tab)
+    if tab == 0 then return "Auto" end
+    return GetTalentTabInfo(tab) or ("Tree " .. tab)
+end
+
+local function CurrentTree()
+    if E.spec == 3 then return TreeName(2) .. " (Bear)" end
+    return TreeName(E.spec + 1)
+end
 
 local function OwnedSorted()
     local list = {}
@@ -592,6 +603,7 @@ local function EchoTooltip(owner, boss)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Echo of " .. (e.name or "?"), 0.90, 0.80, 0.50)
     GameTooltip:AddLine((THEME[e.theme] or "Echo") .. "   Rank " .. (e.rank or 0), 0.8, 0.8, 0.8)
+    if E.spec then GameTooltip:AddLine("Echo tree: " .. CurrentTree(), 0.65, 0.82, 1) end
     local status, active = EchoStatus(boss, e)
     if active then GameTooltip:AddLine(status, 0.25, 1, 0.25, true)
     else GameTooltip:AddLine(status, 1, 0.76, 0.35, true) end
@@ -627,15 +639,40 @@ local function BuildEchoes(page)
         page.slots[i] = b
     end
 
+    page.treeLabel = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    page.treeLabel:SetPoint("TOPLEFT", 10, -74)
+    page.treeLabel:SetText("Echo tree")
+    page.trees = {}
+    for tab = 0, 3 do
+        local b = Button(page, TreeName(tab), 101, 24)
+        b:SetPoint("TOPLEFT", 76 + tab * 105, -67)
+        b:SetScript("OnClick", function()
+            if E.tree ~= nil and E.tree ~= tab then Send("ECHOTREE:" .. tab) end
+        end)
+        b:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(tab == 0 and "Auto" or TreeName(tab), 0.90, 0.80, 0.50)
+            if tab == 0 then
+                GameTooltip:AddLine("Follow the talent tree with the most points.", 1, 1, 1, true)
+            else
+                GameTooltip:AddLine("Use this tree's effects for all Echoes on this character.", 1, 1, 1, true)
+            end
+            GameTooltip:AddLine("Change out of combat. Your talents and learned spells stay the same.", 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end)
+        b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        page.trees[tab] = b
+    end
+
     page.help = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    page.help:SetPoint("TOPLEFT", 10, -66)
+    page.help:SetPoint("TOPLEFT", 10, -97)
     page.help:SetText("Keystones only. Pick a slot, then an Echo. Right-click a slot to clear it.")
 
     page.rows, page.offset = {}, 0
     for i = 1, ROWS do
         local r = CreateFrame("Button", nil, page)
         r:SetWidth(WIN_W - 36); r:SetHeight(30)
-        r:SetPoint("TOPLEFT", 8, -84 - (i - 1) * 32)
+        r:SetPoint("TOPLEFT", 8, -115 - (i - 1) * 32)
         r:SetBackdrop(BACKDROP)
         r:SetBackdropColor(0.05, 0.04, 0.08, 0.80)
         r:SetBackdropBorderColor(0.35, 0.30, 0.45)
@@ -664,6 +701,21 @@ local function BuildEchoes(page)
 end
 
 local function RefreshEchoes(page)
+    local kit = _G.UncappedUIKit
+    for tab = 0, 3 do
+        local b = page.trees[tab]
+        if E.tree == nil then
+            b:Hide() -- older servers do not advertise the selector
+        else
+            b:Show()
+            if kit and kit.SetButtonActive then
+                kit.SetButtonActive(b, E.tree == tab)
+            else
+                SetLabel(b, E.tree == tab and ("|cffffd100[" .. TreeName(tab) .. "]|r") or TreeName(tab))
+            end
+        end
+    end
+    if E.tree == nil then page.treeLabel:Hide() else page.treeLabel:Show() end
     for i = 1, 3 do
         local b = page.slots[i]
         local boss = E.load[i] or 0
@@ -893,6 +945,12 @@ local function Handle(msg)
     elseif cmd == "ECHOBONEND" then
         staging = {}
 
+    elseif cmd == "ECHOTREE" then
+        local tree, spec = string.match(body, "^([0-3]):([0-3])$")
+        if tree then
+            E.tree, E.spec = tonumber(tree), tonumber(spec)
+            staging = {}
+        end
     elseif cmd == "ECHOOWN" then
         local boss, rank, theme, on, name = string.match(body, "^(%d+):(%d+):(%d+):(%d+):(.*)$")
         if boss then
@@ -904,7 +962,7 @@ local function Handle(msg)
             -- No chat line here: this arrives BEFORE the spin that paid it, and saying so
             -- now would give the result away while the reels are still turning. The reel
             -- that lands on the Echo announces it (LandReel).
-            E.Refresh()
+            if not staging then E.Refresh() end
         end
     elseif cmd == "ECHOTXT" then
         local boss, text = string.match(body, "^(%d+):(.*)$")
