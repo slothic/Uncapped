@@ -1,0 +1,7 @@
+## Interface: 30300
+## Title: Uncapped Gifts
+## Notes: The Wishing Tree, account gifts and character builds. /gifts
+## Author: Uncapped
+## Version: 1.0
+## SavedVariablesPerCharacter: UncappedGiftPlans
+UncappedGifts.lua

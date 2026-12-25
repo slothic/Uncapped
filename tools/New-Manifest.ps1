@@ -986,7 +986,7 @@ $manifest = [ordered]@{
     # 'DISABLED', so a player who ticks PicoID on but left this off would get a
     # permanently blank proc and origin column. PicoID's EnsureData() says so out
     # loud rather than failing quietly, but it cannot fix it.
-    forceEnableAddOns = @('StatFeed', 'ReagentBankCraft', 'UncappedMythic', 'UncappedRewards', 'UncappedAlerts', 'UncappedVersion', 'UncappedGCD', 'UncappedOptions', 'UncappedUI', 'UncappedDashboard', 'UncappedChat', 'UncappedQuests', 'UncappedBugReporter', 'UncappedShieldBar', 'Uncapped64bitUI', 'UncappedPanel', 'UncappedLootFeed', 'UncappedBulkBuy', 'UncappedShards', 'UncappedHotzones', 'UncappedLootFeedSources', 'UncappedTransmogData', 'UncappedQuestData', 'PicoIDData', 'UncappedHPTrace', 'UncappedEchoes')
+    forceEnableAddOns = @('StatFeed', 'ReagentBankCraft', 'UncappedMythic', 'UncappedRewards', 'UncappedAlerts', 'UncappedVersion', 'UncappedGCD', 'UncappedOptions', 'UncappedUI', 'UncappedDashboard', 'UncappedChat', 'UncappedQuests', 'UncappedBugReporter', 'UncappedShieldBar', 'Uncapped64bitUI', 'UncappedPanel', 'UncappedLootFeed', 'UncappedBulkBuy', 'UncappedShards', 'UncappedHotzones', 'UncappedLootFeedSources', 'UncappedTransmogData', 'UncappedQuestData', 'PicoIDData', 'UncappedHPTrace', 'UncappedEchoes', 'UncappedGifts')
 
     # Switched off in AddOns.txt on clients that already have them. Needed because dropping
     # an addon from the payload does not uninstall it - the launcher never deletes
@@ -1053,6 +1053,7 @@ $manifest = [ordered]@{
         # The lever and Boss Echoes, 2026-12-17. Listed AND force-enabled from its
         # FIRST release; preflight 3b refused the publish until it was.
         'Interface/AddOns/UncappedEchoes',
+        'Interface/AddOns/UncappedGifts',
         # ⚠ Added 2026-08-16 -- UncappedLootFeed was the FOURTH addon to ship without
         # being listed here, the same drift the three-addon note above records. It was
         # in the payload and installing correctly, but nothing under its folder could

@@ -18,7 +18,7 @@
     arg1..argN globals.
 ]]
 
-local CLIENT_VERSION = 94
+local CLIENT_VERSION = 95
 local PREFIX         = "UVER"
 local QUIT_SECONDS   = 10
 

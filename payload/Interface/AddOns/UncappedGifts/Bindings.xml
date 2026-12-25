@@ -1,0 +1,6 @@
+<Bindings>
+    <Binding name="WISHING_A" header="WISHING">UncappedGiftCast("A")</Binding>
+    <Binding name="WISHING_B">UncappedGiftCast("B")</Binding>
+    <Binding name="WISHING_C">UncappedGiftCast("C")</Binding>
+    <Binding name="WISHING_TREE">UncappedGiftToggle()</Binding>
+</Bindings>
