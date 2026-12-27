@@ -735,13 +735,96 @@ end
 
      `announce` is false for the /reload restore: the state is being redrawn, not
      changed, and replaying the warning sound on a reload would be a lie. ]]
+-- Recovery is separate from .mythic reset, which forfeits the current floor.
+-- Keep the UMS token from the click. A late submission must never reset a new floor.
+do
+    local retry = CreateFrame("Button", nil, frame.lives, "UIPanelButtonTemplate")
+    frame.lives.retry = retry
+    retry:SetSize(112, 22)
+    retry:SetPoint("TOP", frame.lives, "TOP", 0, -55)
+    retry:SetText("Retry floor")
+    retry:Hide()
+
+    local box = CreateFrame("Frame", nil, UIParent)
+    box:SetSize(434, 260)
+    box:SetPoint("CENTER")
+    box:SetFrameStrata("DIALOG")
+    box:EnableMouse(true)
+    box:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+        tile = true, tileSize = 32, edgeSize = 32,
+        insets = { left=10, right=10, top=10, bottom=10 },
+    })
+    box:Hide()
+
+    local function label(font, top)
+        local text = box:CreateFontString(nil, "OVERLAY", font)
+        text:SetPoint("TOPLEFT", 26, top)
+        text:SetWidth(382)
+        text:SetJustifyH("LEFT")
+        return text
+    end
+    local title = label("GameFontNormalLarge", -24)
+    label("GameFontHighlight", -52):SetText("For blocking bugs only. After one minute, the original leader can retry once per Descent. Bring everyone inside, alive and out of combat.")
+    label("GameFontRed", -98):SetText("The party keeps its haul and remaining lives. No kill stats on the replay. Staff review reports. Abuse can result in a ban.")
+    label("GameFontNormal", -143):SetText("What broke? Name the boss or door and what happened.")
+    local edit = CreateFrame("EditBox", nil, box, "InputBoxTemplate")
+    edit:SetPoint("TOPLEFT", box, "TOPLEFT", 32, -163)
+    edit:SetSize(370, 24)
+    if edit.SetMaxBytes then edit:SetMaxBytes(200) else edit:SetMaxLetters(200) end
+    edit:SetAutoFocus(false)
+    local hint = label("GameFontHighlightSmall", -190)
+    local submit = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
+    submit:SetSize(174, 24)
+    submit:SetPoint("BOTTOMRIGHT", -24, 21)
+    submit:SetText("Send report and retry")
+    local cancel = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
+    cancel:SetSize(90, 24)
+    cancel:SetPoint("RIGHT", submit, "LEFT", -8, 0)
+    cancel:SetText("Cancel")
+    local function close()
+        edit:ClearFocus()
+        box:Hide()
+    end
+    local function validate()
+        local msg = edit:GetText()
+        local chars = #msg:gsub("[%s\128-\191]", "")
+        hint:SetText(string.format("At least 12 non-space characters. %d/200 bytes", #msg))
+        if chars >= 12 and #msg <= 200 and not msg:find("[%c|]") then
+            submit:Enable()
+            return true
+        end
+        submit:Disable()
+    end
+    edit:SetScript("OnTextChanged", validate)
+    edit:SetScript("OnEscapePressed", close)
+    cancel:SetScript("OnClick", close)
+    retry:HookScript("OnHide", close)
+    retry:SetScript("OnClick", function()
+        if not run.active or not run.token or not run.floor then return end
+        if box.token ~= run.token then edit:SetText("") end
+        box.token = run.token
+        title:SetText("Retry Descent floor " .. run.floor .. "?")
+        box:Show()
+        validate()
+        edit:SetFocus()
+    end)
+    submit:SetScript("OnClick", function()
+        if not run.active or box.token ~= run.token or not retry:IsVisible() then close(); return end
+        if not validate() then return end
+        SendAddonMessage("REAGENTBANK", "UMRETRY1:" .. box.token .. ":" .. edit:GetText(), "WHISPER", UnitName("player"))
+        close()
+    end)
+end
+
 local function ClearLives()
     run.lives, run.livesMax, run.floor, run.floorMax = nil, nil, nil, nil
     frame.lives:Hide()
     UpdateWipes(run.wipesUsed or 0, run.wipeAllowance)
 end
 
-local function UpdateLives(left, max, floor, floorMax, announce)
+local function UpdateLives(left, max, floor, floorMax, announce, retryFloor)
     if not left or not max or max == 0 then
         ClearLives()
         return
@@ -777,6 +860,16 @@ local function UpdateLives(left, max, floor, floorMax, announce)
         end
     end
 
+    run.retryFloor = retryFloor
+    local canRetry = retryFloor == 0 and left > 0 and floor and floor >= 2
+        and (GetNumPartyMembers() == 0 and GetNumRaidMembers() == 0
+            or IsPartyLeader() or (IsRaidLeader and IsRaidLeader()))
+    frame.lives:SetHeight(canRetry and 82 or 58)
+    if canRetry then frame.lives.retry:Show() else frame.lives.retry:Hide() end
+    if left > 0 and retryFloor == floor then
+        frame.lives.note:SetText("RETRY  -  No kill stats on this floor")
+        frame.lives.note:SetTextColor(1.0, 0.6, 0.1)
+    end
     frame.lives:Show()
     PlaceLives()
 
@@ -891,7 +984,7 @@ local function RestoreRun()
     -- [2026-12-13] Same again for the Descent banner: painted only from a UML, and
     -- the server sends none on a /reload. nil lives clears it, which is right for
     -- an ordinary key. No announce -- nothing changed, it is being redrawn.
-    UpdateLives(saved.lives, saved.livesMax, saved.floor, saved.floorMax, false)
+    UpdateLives(saved.lives, saved.livesMax, saved.floor, saved.floorMax, false, saved.retryFloor)
 
     frame:Show()
 end
@@ -1090,9 +1183,9 @@ listener:SetScript("OnEvent", function(self, event, a1, a2)
     -- UML:<livesLeft>:<livesMax>:<floor>:<maxFloors>  -- the Descent's lives.
     -- [2026-12-13] Sent after UMS on a chain's floor and again on every life
     -- spent; 0 left is "descent lost". See UpdateLives.
-    local lleft, lmax, lfloor, lfloorMax = msg:match("^UML:(%d+):(%d+):(%d+):(%d+)$")
+    local lleft, lmax, lfloor, lfloorMax, retryFloor = msg:match("^UML:(%d+):(%d+):(%d+):(%d+):?(%d*)$")
     if lleft then
-        UpdateLives(tonumber(lleft), tonumber(lmax), tonumber(lfloor), tonumber(lfloorMax), true)
+        UpdateLives(tonumber(lleft), tonumber(lmax), tonumber(lfloor), tonumber(lfloorMax), true, tonumber(retryFloor))
         return
     end
 
