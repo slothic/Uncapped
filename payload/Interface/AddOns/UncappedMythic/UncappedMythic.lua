@@ -290,6 +290,212 @@ local run = {
     bossIndex = {},   -- name -> index into bosses
 }
 
+-- Descent rockets. A burst is an event; only the counts belong in the reload cache.
+local Rockets = {}
+do
+    local colours = {
+        { "Red",    1, .23, .14, "Fire" },
+        { "Blue", .19, .60, 1, "Frost, Arcane" },
+        { "Green", .20, 1, .39, "Nature" },
+        { "Purple", .76, .35, 1, "Shadow" },
+        { "Gold", 1, .74, .11, "Physical, Holy" },
+        { "White", 1, 1, 1, "All schools" },
+    }
+    local schools = { "Physical", "Holy", "Fire", "Nature", "Frost", "Shadow", "Arcane" }
+    local match = { 5, 5, 1, 3, 2, 4, 2 }
+    local badge = CreateFrame("Frame", nil, frame.lives)
+    badge:SetSize(94, 26)
+    badge:EnableMouse(true)
+    badge:Hide()
+    local icon = badge:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(24, 24)
+    icon:SetPoint("LEFT")
+    icon:SetTexture(GetItemIcon(21557) or "Interface\\Icons\\Spell_Fire_Fireball02")
+    icon:SetTexCoord(.07, .93, .07, .93)
+    local count = badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    count:SetPoint("LEFT", icon, "RIGHT", 4, 0)
+    local function tooltip()
+        local r = run.rockets
+        if not r then return end
+        GameTooltip:SetOwner(badge, "ANCHOR_CURSOR")
+        GameTooltip:SetText("Descent fireworks")
+        GameTooltip:AddLine("Stacks last through this Descent.", .8, .8, .8)
+        GameTooltip:AddLine(" ")
+        for i, c in ipairs(colours) do
+            if r[i] > 0 then
+                GameTooltip:AddDoubleLine(c[1] .. " Rocket x" .. r[i], c[5], c[2], c[3], c[4], 1, 1, 1)
+            end
+        end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Total damage bonus against enemies", 1, .82, 0)
+        for i, school in ipairs(schools) do
+            -- Every rocket adds four points. Matching colours and white add eight more.
+            local bonus = 4 * r.total + 8 * (r[match[i]] + r[6])
+            GameTooltip:AddDoubleLine(school, "+" .. bonus .. "%", 1, 1, 1, .45, 1, .55)
+        end
+        GameTooltip:Show()
+    end
+    badge:SetScript("OnEnter", tooltip)
+    local function dismiss()
+        if GameTooltip:IsOwned(badge) then GameTooltip:Hide() end
+    end
+    badge:SetScript("OnLeave", dismiss)
+    badge:SetScript("OnHide", dismiss)
+
+    -- Fifteen shells, alternating sides around the affix card and countdown.
+    -- Six reusable particle groups, each retired before its next launch.
+    local targets = {
+        {.17,.56}, {.82,.65}, {.33,.78}, {.68,.40}, {.48,.88},
+        {.13,.74}, {.86,.44}, {.25,.35}, {.70,.81}, {.42,.27},
+        {.22,.64}, {.79,.70}, {.33,.43}, {.63,.85}, {.53,.32},
+    }
+    local sky = CreateFrame("Frame", nil, UIParent)
+    sky:SetAllPoints(UIParent)
+    sky:SetFrameStrata("HIGH")
+    sky:EnableMouse(false)
+    sky:Hide()
+    local title = sky:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    title:SetPoint("TOP", sky, "TOP", 0, -72)
+    title:SetShadowColor(0, 0, 0, 1)
+    title:SetShadowOffset(2, -2)
+    local function spark()
+        local t = sky:CreateTexture(nil, "ARTWORK")
+        t:SetTexture("Interface\\Cooldown\\star4")
+        t:SetBlendMode("ADD")
+        t:Hide()
+        return t
+    end
+    local function draw(t, x, y, size, alpha)
+        t:SetPoint("CENTER", sky, "BOTTOMLEFT", x, y)
+        t:SetSize(size, size)
+        t:SetAlpha(alpha)
+        t:Show()
+    end
+    local pool, clock, tint = {}, 0
+    local function shell(slot)
+        local s = pool[slot]
+        if not s then
+            s = { core = spark() }
+            for j = 1, 20 do
+                local theta = j * 2.39996 + slot * .61
+                local radius = .6 + .4 * (j % 3) / 2
+                s[j] = { head = spark(), tail = spark(), x = math.cos(theta) * radius,
+                    y = math.sin(theta) * radius }
+            end
+            pool[slot] = s
+        end
+        return s
+    end
+    local function retire(s)
+        s.core:Hide()
+        for _, p in ipairs(s) do p.head:Hide(); p.tail:Hide() end
+        s.index = nil
+    end
+    local function animate(s, i, age, w, h)
+        local x, y = targets[i][1] * w, targets[i][2] * h
+        local radius = h * (.125 + .018 * (i % 4))
+        if s.index ~= i then
+            retire(s)
+            s.index = i
+            for j, p in ipairs(s) do
+                if j % 4 == 0 then p.head:SetVertexColor(1, .85, .55)
+                else p.head:SetVertexColor(tint[2], tint[3], tint[4]) end
+                p.tail:SetVertexColor(tint[2], tint[3], tint[4])
+            end
+        end
+        if age < .36 then
+            -- Rising comet with a curved, tapering exhaust trail.
+            for j = 1, 9 do
+                local u = math.max(0, 1 - age / .36 + (j - 1) * .035)
+                draw(s[j].tail, x + (x < w/2 and -1 or 1) * u * radius * .55,
+                    y - (.65 * u + .35 * u * u) * y, 35 - j * 3, (10 - j) / 9)
+            end
+            return
+        end
+        local t = (age - .36) / 1.00
+        local fade = 1 - t
+        local distance = radius * (1 - (1 - t)^3)
+        local trail = radius * (1 - (1 - math.max(0, t - .075))^3)
+        local fall = radius * .56 * t * t
+        draw(s.core, x, y, radius * (1.3 + t), math.max(0, 1 - t * 3.8))
+        for j, p in ipairs(s) do
+            local flicker = .82 + .18 * math.cos(j + 22 * t)
+            draw(p.head, x + p.x * distance, y + p.y * distance - fall,
+                (17 + 27 * fade) * flicker, math.min(1, fade * 2) * flicker)
+            draw(p.tail, x + p.x * trail, y + p.y * trail - fall * .85, 23 * fade + 5, fade * .75)
+        end
+    end
+    sky:SetScript("OnUpdate", function(self, dt)
+        clock = clock + dt
+        local w, h = self:GetWidth(), self:GetHeight()
+        title:SetAlpha(math.min(1, math.max(0, 3.6 - clock)))
+        for i = 1, #targets do
+            local age = clock - (i - 1) * .24
+            if age < 0 then break end
+            local slot = (i - 1) % 6 + 1
+            if age < 1.36 then
+                animate(shell(slot), i, age, w, h)
+            elseif pool[slot] and pool[slot].index == i then
+                retire(pool[slot])
+            end
+        end
+        if clock >= 4.73 then self:Hide() end
+    end)
+    local function stop()
+        sky:Hide()
+        for _, s in ipairs(pool) do retire(s) end
+    end
+
+    function Rockets.Layout()
+        local r = run.rockets
+        local retry = frame.lives.retry:IsShown()
+        if not r or not run.active or not run.lives or run.lives <= 0 or r.floor ~= run.floor
+                or r.token ~= run.token or GetTime() >= r.expires then
+            run.rockets = nil
+            stop()
+            badge:Hide()
+            frame.lives:SetHeight(retry and 82 or 58)
+        else
+            count:SetText("Rockets  " .. r.total)
+            badge:SetPoint("TOP", frame.lives, "TOP", retry and -62 or 0, -55)
+            frame.lives:SetHeight(86)
+            badge:Show()
+            if GameTooltip:IsOwned(badge) then tooltip() end
+        end
+        frame.lives.retry:SetPoint("TOP", frame.lives, "TOP", run.rockets and 49 or 0, -55)
+        PlaceLives()
+    end
+    function Rockets.Clear()
+        run.rockets = nil
+        Rockets.Layout()
+    end
+    badge:SetScript("OnUpdate", function()
+        if run.rockets and GetTime() >= run.rockets.expires then Rockets.Clear() end
+    end)
+    function Rockets.Receive(msg)
+        local token, floor, burst, ttl, red, blue, green, purple, gold, white =
+            msg:match("^UMRK:(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)$")
+        if not token or not run.active or tonumber(token) ~= run.token or tonumber(floor) ~= run.floor
+                or not run.lives or run.lives < 1 or run.floor < 2 then return end
+        local r = { tonumber(red), tonumber(blue), tonumber(green), tonumber(purple), tonumber(gold), tonumber(white) }
+        r.total = 0
+        for _, n in ipairs(r) do r.total = r.total + n end
+        if r.total < 1 or r.total >= run.floor or tonumber(ttl) < 1 then return end
+        r.token, r.floor, r.expires = run.token, run.floor, GetTime() + tonumber(ttl)
+        local fresh = not run.rockets
+        run.rockets = r
+        Rockets.Layout()
+        local c = colours[tonumber(burst)]
+        if fresh and c and r[tonumber(burst)] > 0 then
+            stop()
+            clock, tint = 0, c
+            title:SetText(c[1] .. " Rocket!")
+            title:SetTextColor(c[2], c[3], c[4])
+            sky:Show()
+        end
+    end
+end
+
 --[[ Title alignment: centred when it has the row to itself, LEFT when a counter
      ("Raid wipes 1/5", "Deaths 3") is sharing it.  [2026-12-13]
 
@@ -579,6 +785,7 @@ local function StartRun(remaining, level, trashNeeded, token)
         -- the server sends UML straight after this UMS and it comes back. Written
         -- out rather than calling ClearLives, which is defined further down.
         run.lives, run.livesMax, run.floor, run.floorMax = nil, nil, nil, nil
+        Rockets.Clear()
         frame.lives:Hide()
     end
 
@@ -820,6 +1027,7 @@ end
 
 local function ClearLives()
     run.lives, run.livesMax, run.floor, run.floorMax = nil, nil, nil, nil
+    Rockets.Clear()
     frame.lives:Hide()
     UpdateWipes(run.wipesUsed or 0, run.wipeAllowance)
 end
@@ -866,6 +1074,7 @@ local function UpdateLives(left, max, floor, floorMax, announce, retryFloor)
             or IsPartyLeader() or (IsRaidLeader and IsRaidLeader()))
     frame.lives:SetHeight(canRetry and 82 or 58)
     if canRetry then frame.lives.retry:Show() else frame.lives.retry:Hide() end
+    Rockets.Layout()
     if left > 0 and retryFloor == floor then
         frame.lives.note:SetText("RETRY  -  No kill stats on this floor")
         frame.lives.note:SetTextColor(1.0, 0.6, 0.1)
@@ -984,6 +1193,7 @@ local function RestoreRun()
     -- [2026-12-13] Same again for the Descent banner: painted only from a UML, and
     -- the server sends none on a /reload. nil lives clears it, which is right for
     -- an ordinary key. No announce -- nothing changed, it is being redrawn.
+    run.rockets = saved.rockets
     UpdateLives(saved.lives, saved.livesMax, saved.floor, saved.floorMax, false, saved.retryFloor)
 
     frame:Show()
@@ -1070,6 +1280,7 @@ listener:SetScript("OnEvent", function(self, event, a1, a2)
         if run.active and (not IsInInstance()
                 or (run.zone and here and here ~= "" and here ~= run.zone)) then
             run.active = false
+            Rockets.Clear()
             frame:Hide()
         elseif not run.active then
             -- A /reload arrives here with `run` freshly rebuilt from defaults and
@@ -1096,6 +1307,10 @@ listener:SetScript("OnEvent", function(self, event, a1, a2)
     if a1 ~= ADDON_PIPE_PREFIX then return end
     local msg = a2
     if not msg then
+        return
+    end
+    if msg:sub(1,5) == "UMRK:" then
+        Rockets.Receive(msg)
         return
     end
 
@@ -1140,6 +1355,7 @@ listener:SetScript("OnEvent", function(self, event, a1, a2)
     local endReason = msg:match("^UMX:(.+)$")
     if endReason then
         run.active = false
+        Rockets.Clear()
         run.timed  = false                       -- stops the OnUpdate clock
         LayoutTitle()                            -- back to centred, no width: this is a sentence
         frame.title:SetText("|cffff4040" .. endReason .. "|r")
@@ -1157,6 +1373,7 @@ listener:SetScript("OnEvent", function(self, event, a1, a2)
     -- state this whole pass exists to make unreachable.
     if msg == "UMZ" then
         run.active = false
+        Rockets.Clear()
         run.timed  = false
         run.zone   = nil
         frame.hideAt = nil
