@@ -303,9 +303,7 @@ local autoUI    = nil
 -- Formatting helpers
 -- ---------------------------------------------------------------------------
 
--- Thousands separators. 3.3.5a has no built-in, and the banked stat ledger runs
--- to seven digits today (the largest measured is ~6.0M) against a server-side cap
--- of 1e15, which is unreadable unbroken.
+-- Thousands separators for small values.
 local function Comma(n)
     n = tostring(math.floor(tonumber(n) or 0))
     local out = n
@@ -321,6 +319,10 @@ end
 -- value is still available on the row's tooltip.
 local function Short(n)
     n = tonumber(n) or 0
+    if n >= 1e15 then
+        if UncappedFCT_Abbrev then return UncappedFCT_Abbrev(n) end
+        return string.format("%.2e", n)
+    end
     if n >= 1e12 then return string.format("%.2fT", n / 1e12) end
     if n >= 1e9  then return string.format("%.2fB", n / 1e9)  end
     return Comma(n)
@@ -416,7 +418,7 @@ local function HandlePetMessage(text)
     -- and a player-chosen name can contain colons. Same rule as PRGSR's map name,
     -- except that this one also has to survive being blank.
     local num, act, s1, s2, s3, s4, s5, name =
-        string.match(text, "^DSPPET:(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(.*)$")
+        string.match(text, "^DSPPET:(%d+):(%d+):([%de]+):([%de]+):([%de]+):([%de]+):([%de]+):(.*)$")
     if num then
         -- A row before DSPCFG means a burst we never saw the head of. Open an
         -- accumulator anyway rather than dropping it: a missing config line costs
@@ -508,7 +510,7 @@ local function HandleAutoMessage(text)
     end
 
     local p0, p1, p2, p3, p4, p5, p6, p7 = string.match(text,
-        "^DSAPEND:(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)$")
+        "^DSAPEND:([%de]+):([%de]+):([%de]+):([%de]+):([%de]+):([%de]+):([%de]+):([%de]+)$")
     if p0 then
         autoPend = { tonumber(p0) or 0, tonumber(p1) or 0, tonumber(p2) or 0,
                      tonumber(p3) or 0, tonumber(p4) or 0, tonumber(p5) or 0,
@@ -604,7 +606,7 @@ local function HandleMessage(text)
     end
 
     local s1, s2, s3, s4, s5, s6, s7, s8 =
-        string.match(text, "^PRGESS:(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)$")
+        string.match(text, "^PRGESS:([%de]+):([%de]+):([%de]+):([%de]+):([%de]+):([%de]+):([%de]+):([%de]+)$")
     if s1 then
         local essence = {
             tonumber(s1), tonumber(s2), tonumber(s3), tonumber(s4),
@@ -1237,7 +1239,7 @@ local function BuildPetUI(parent)
     ui.amount:SetHeight(18)
     ui.amount:SetAutoFocus(false)
     ui.amount:SetNumeric(true)     -- whole numbers only, the same rule the server enforces
-    ui.amount:SetMaxLetters(15)    -- the stat cap is 1e15
+    ui.amount:SetMaxLetters(210)   -- reserve space for DSPCONV and pet identifiers in 255 bytes
     ui.amount:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 
     ui.convert = KitButton(holder, "", 74, 20)
@@ -1250,8 +1252,8 @@ local function BuildPetUI(parent)
         local sel = SelectedPet()
         if not sel then return end
 
-        local amount = tonumber(ui.amount:GetText() or "")
-        if not amount or amount < 1 then
+        local amount = ui.amount:GetText() or ""
+        if not amount:match("^%d+$") or not amount:find("[1-9]") then
             -- Answered locally: the server would refuse this with the same
             -- sentence, and making the player wait a round trip to be told they
             -- left the box empty is worse than saying so at once.
@@ -1273,20 +1275,8 @@ local function BuildPetUI(parent)
         -- new numbers, so there is nothing to update optimistically -- and
         -- nothing that can leave the panel claiming a conversion that did not
         -- happen.
-        -- ★ [DP-07] The amount goes out through %.0f, NOT %d.
-        --
-        -- The box takes 15 digits because the stat cap is 1e15 and the server
-        -- parses this field with strtoull into a uint64. Lua 5.1 on this
-        -- 32-bit client casts %d through a 32-bit lua_Integer, so anything
-        -- above 2,147,483,647 was sent as -2147483648 -- the server's
-        -- digits-only check then rejected the minus sign and answered "Enter a
-        -- whole number greater than 0" to a perfectly valid amount, with no
-        -- way for the player to get past it.
-        --
-        -- %.0f formats the double directly: exact to 2^53, and never in
-        -- exponent form the way tostring() renders 1e15.
-        Send(string.format("DSPCONV:%d:%d:%d:%s", sel.num, petFrom, petTo,
-            string.format("%.0f", amount)))
+        -- Preserve the typed digits, including low bits above 2^53.
+        Send(string.format("DSPCONV:%d:%d:%d:%s", sel.num, petFrom, petTo, amount))
     end
 
     ui.convert:SetScript("OnClick", DoConvert)

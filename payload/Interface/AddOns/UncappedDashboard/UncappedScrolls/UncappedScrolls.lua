@@ -322,9 +322,9 @@ local function Render()
     --   render the first four scrolls as "+2%", "+5%", "+7%", "+10%".
     Row("Scroll of Bounty", string.format("+%.1f%% gathering yield", state.yieldTenths / 10))
     -- Delver moved up here from "This character" -- it is account-wide now.
-    Row("Scroll of the Delver", string.format("+%d dungeon stat roll", state.delver))
+    Row("Scroll of the Delver", string.format("+%s dungeon stat roll", state.delver))
     if state.petDelver then
-        Row("  ...on your pet", string.format("+%d  %s(%.1fx, hunters only)|r",
+        Row("  ...on your pet", string.format("+%s  %s(%.1fx, hunters only)|r",
             state.petDelver, COLOR_DIM, state.petMult))
     end
 
@@ -703,7 +703,7 @@ comms:SetScript("OnEvent", function(_, event, a1, a2, channel, sender)
     -- into SCRACC.
     local delver = text:match("^SCRCHR:(%d+)$")
     if delver then
-        pending.delver = tonumber(delver) or 0
+        pending.delver = delver
         return
     end
 
@@ -711,7 +711,7 @@ comms:SetScript("OnEvent", function(_, event, a1, a2, channel, sender)
     -- nil petDelver is "not a hunter", not "no data".
     local petDelver, petMult = text:match("^SCRPET:(%d+):([%d%.]+)$")
     if petDelver then
-        pending.petDelver = tonumber(petDelver) or 0
+        pending.petDelver = petDelver
         pending.petMult   = tonumber(petMult) or 2
         return
     end

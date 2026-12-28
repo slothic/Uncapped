@@ -1703,8 +1703,8 @@
                   {
                       "path":  "Interface/AddOns/StatFeed/StatFeed.lua",
                       "url":  "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/StatFeed/StatFeed.lua",
-                      "sha256":  "031e5530ebe8be8894ed43c48eb2ab81c9789279f62422a06801bc7f061d6c8f",
-                      "size":  57853
+                      "sha256":  "4f6f4708d738d32f7f69eeff8ce6e70a942e67bb658070b4819909b08116f0e5",
+                      "size":  57799
                   },
                   {
                       "path":  "Interface/AddOns/StatFeed/StatFeed.toc",
@@ -1715,8 +1715,8 @@
                   {
                       "path":  "Interface/AddOns/Uncapped64bitUI/Uncapped64bitUI.lua",
                       "url":  "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/Uncapped64bitUI/Uncapped64bitUI.lua",
-                      "sha256":  "f0bf52e3bd0b8d1edd97e7a10a3575ebe379850ee6d9aa42f61588df24bea16a",
-                      "size":  119222
+                      "sha256":  "114effa807388b337f2077bb085c618f436d9a1fa0ac4836cba59dc9e42bdf0f",
+                      "size":  119560
                   },
                   {
                       "path":  "Interface/AddOns/Uncapped64bitUI/Uncapped64bitUI.toc",
@@ -1961,14 +1961,14 @@
                   {
                       "path":  "Interface/AddOns/UncappedDashboard/UncappedProgress/UncappedProgress.lua",
                       "url":  "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedDashboard/UncappedProgress/UncappedProgress.lua",
-                      "sha256":  "437ab424b38c768d63e3c03a3bfa8c7644ecadab73eea270f532f0608b51180c",
-                      "size":  76627
+                      "sha256":  "19eed658ca03be98553b52bf5b39c26273629b91ce9dbf67e75f003bd001b43b",
+                      "size":  76034
                   },
                   {
                       "path":  "Interface/AddOns/UncappedDashboard/UncappedScrolls/UncappedScrolls.lua",
                       "url":  "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedDashboard/UncappedScrolls/UncappedScrolls.lua",
-                      "sha256":  "626eda198d60a8fc8c4be89b05140f05ee784f3eae9ca8ab995a8d4d37e780fe",
-                      "size":  40335
+                      "sha256":  "4152ae5f8fd3108e60c6ba5f3864100286cc104850c9ea67ef2d37c615fc4e49",
+                      "size":  40305
                   },
                   {
                       "path":  "Interface/AddOns/UncappedDashboard/UncappedSoulForge/UncappedSoulForge.lua",
@@ -4139,7 +4139,7 @@
                   {
                       "path":  "Interface/AddOns/UncappedVersion/UncappedVersion.lua",
                       "url":  "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedVersion/UncappedVersion.lua",
-                      "sha256":  "13d9cf4fde2bee3310a4215e65b83eb545c427faaee8c1b30d768b01546aa032",
+                      "sha256":  "8eecb1ecfb450f1970065b4535c1c21af35b26c0a8a1226fe45a10ddc2d71936",
                       "size":  3593
                   },
                   {

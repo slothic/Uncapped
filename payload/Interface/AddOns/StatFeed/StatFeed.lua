@@ -98,8 +98,8 @@ local DEFAULTS = {
 -- carries its accent colour and how to read the player's current value, so the
 -- update loop is a table walk instead of a chain of comparisons.
 -- `real` / `realAlt` name the field in the server's UALL feed that carries the
--- SAME quantity this row does, uncapped. See CurrentStat for why Defense Rating
--- and Expertise deliberately have none.
+-- SAME quantity this row does, uncapped. UALLR supplies the two raw ratings.
+
 local STATS = {
     { key = "Strength",       r = 1.00, g = 0.45, b = 0.38, unitStat = 1, real = "str" },
     { key = "Agility",        r = 0.58, g = 0.90, b = 0.45, unitStat = 2, real = "agi" },
@@ -107,8 +107,8 @@ local STATS = {
     { key = "Intellect",      r = 0.45, g = 0.72, b = 1.00, unitStat = 4, real = "int" },
     { key = "Spirit",         r = 0.82, g = 0.74, b = 1.00, unitStat = 5, real = "spi" },
     { key = "Spell Power",    r = 1.00, g = 0.55, b = 0.92, spellPower = true, real = "sp", realAlt = "heal" },
-    { key = "Defense Rating", r = 0.66, g = 0.82, b = 0.95, rating = "CR_DEFENSE_SKILL" },
-    { key = "Expertise",      r = 1.00, g = 0.86, b = 0.45, rating = "CR_EXPERTISE" },
+    { key = "Defense Rating", r = 0.66, g = 0.82, b = 0.95, rating = "CR_DEFENSE_SKILL", real = "defRating" },
+    { key = "Expertise",      r = 1.00, g = 0.86, b = 0.45, rating = "CR_EXPERTISE", real = "expRating" },
 }
 
 -- Smallest height that still fits the whole expanded window: summary block,
@@ -315,7 +315,7 @@ local function Commas(value)
     -- emits "1e+15" and the comma loop below cannot match a digit run at all --
     -- the number would reach the tooltip in exponent form. Live code: the "At
     -- login" / "Now" / "Earned" lines and the session total both come through here.
-    local text = format("%.0f", abs(n))
+    local text = type(value) == "string" and value:match("^%d+$") or format("%.0f", abs(n))
     while true do
         local count
         text, count = gsub(text, "^(%d+)(%d%d%d)", "%1,%2")
@@ -436,16 +436,7 @@ end
 -- and any realm without the feed. A silent feed must leave a CAPPED number on
 -- screen -- never a blank row and never a zero.
 --
--- ⚠ Defense Rating and Expertise are deliberately NOT mapped to the feed. UALL's
--- `def` is the defence SKILL (base skill plus the rating converted into skill)
--- and its `exp` is expertise POINTS -- neither is the RATING these two rows name
--- and the Dungeon Stats awards actually grant. Both awards are
--- SPELL_AURA_MOD_RATING: 7511/13390/24774/... carry rating mask 1<<1
--- (CR_DEFENSE_SKILL) and 41730/61317 carry 1<<23 (CR_EXPERTISE) -- read out of
--- Spell.dbc, not assumed. Substituting them would change a number every player
--- can read today and put the base column in different units from the "+earned"
--- column beside it. They stay on GetCombatRating until the feed carries the real
--- RATINGS as well.
+-- UALLR carries ratings separately from the character panel skill totals.
 --
 -- Returns value, fromFeed.
 -- ---------------------------------------------------------------------------
@@ -577,13 +568,25 @@ local function FinishStartupDelay()
     if Repaint then Repaint(true) end
 end
 
-local function RecordGain(amount, statName)
-    amount = tonumber(amount)
-    local key = NormalizeStat(statName)
-    if not amount or amount <= 0 or not key or earned[key] == nil then return end
+-- Session totals arrive as decimal digits. Rates and bars may round, but the
+-- exact counter and tooltip must still advance one point at a time above 2^53.
+local function AddDigits(a, b)
+    a = tostring(a)
+    local i, j, carry, result = #a, #b, 0, ""
+    while i > 0 or j > 0 or carry > 0 do
+        local sum = carry + (i > 0 and a:byte(i) - 48 or 0) + (j > 0 and b:byte(j) - 48 or 0)
+        result = string.char(48 + sum % 10) .. result
+        i, j, carry = i - 1, j - 1, floor(sum / 10)
+    end
+    return result
+end
 
-    totalEarned  = totalEarned + amount
-    earned[key]  = earned[key] + amount
+local function RecordGain(amount, statName)
+    local key = NormalizeStat(statName)
+    if not amount:find("[1-9]") or not key or earned[key] == nil then return end
+
+    totalEarned = AddDigits(totalEarned, amount)
+    earned[key] = AddDigits(earned[key], amount)
     dirty = true
 end
 
@@ -634,7 +637,7 @@ function Repaint(force)
     for i = 1, #STATS do
         local info = STATS[i]
         local row  = rows[info.key]
-        local gain = earned[info.key] or 0
+        local gain = tonumber(earned[info.key]) or 0
 
         if gain > 0 then
             if SetTextCached(row.added, C_AMOUNT .. "+" .. Short(gain) .. C_RESET) then textChanged = true end
@@ -666,9 +669,9 @@ function Repaint(force)
     for i = 1, #STATS do
         local info = STATS[i]
         local row  = rows[info.key]
-        local gain = earned[info.key] or 0
+        local gain = tonumber(earned[info.key]) or 0
 
-        if showBars and gain > 0 and totalEarned > 0 then
+        if showBars and gain > 0 and tonumber(totalEarned) > 0 then
             local share = min(1, max(0, gain / totalEarned))
             row.bar:SetWidth(min(barMaxWidth, (barMaxWidth * share) + BAR_WIDTH_BONUS))
             row.bar:Show()

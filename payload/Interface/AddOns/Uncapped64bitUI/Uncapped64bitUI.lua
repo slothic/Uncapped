@@ -78,7 +78,8 @@ local HEALTH_PROXY_BUDGET = 2000000000
 --    string.format("%d", 9.2e18) would not survive the trip.
 local function Abbrev(n)
     n = tonumber(n) or 0
-    if n < 0 then return string.format("%d", math.ceil(n)) end
+    if n < 0 then return "-" .. Abbrev(-n) end
+    if n >= 1e39 then return string.format("%.2e", n) end
 
     local scale, suffix
     -- [2026-12-10] Tiers past Qi. Damage lost its per-hit ceiling and the wire band
@@ -669,8 +670,14 @@ local function OnLine(msg)
 
     local function Tokens(body)
         local t = {}
-        for tok in body:gmatch("%-?%d+") do t[#t + 1] = tonumber(tok) end
+        for tok in body:gmatch("[^:]+") do t[#t + 1] = tonumber(tok) or 0 end
         return t
+    end
+
+    local defense, expertise = msg:match("^UALLR:([^:]+):([^:]+)$")
+    if defense then
+        allPending.defRating, allPending.expRating = tonumber(defense), tonumber(expertise)
+        return
     end
 
     local bodyA = msg:match("^UALLA:(.+)$")
@@ -2281,6 +2288,7 @@ function UncappedFCT_Abbrev(n)      return Abbrev(n)      end
 -- Returns nil -- never 0 -- when the feed has not arrived, so a caller can tell
 -- "no feed yet" from "genuinely zero" and fall back instead of painting a blank.
 function UncappedFCT_RealStat(key)
+    if key == "defRating" or key == "expRating" then return allPending[key] end
     local v = realStats[key]
     if type(v) ~= "number" then return nil end
     return v
