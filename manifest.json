@@ -1919,8 +1919,8 @@
                   {
                       "path":  "Interface/AddOns/UncappedDashboard/UncappedAnima/UncappedAnima.lua",
                       "url":  "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedDashboard/UncappedAnima/UncappedAnima.lua",
-                      "sha256":  "fb237601f5cf95f64c97b1969e66ea87ac8bab62b9acfeab3666a2f7c5a3235b",
-                      "size":  48642
+                      "sha256":  "c6184c459b0b9d6a1f1a15e5663ebc090ea92e10f05c4ff2773c1dbd4d038d3a",
+                      "size":  53682
                   },
                   {
                       "path":  "Interface/AddOns/UncappedDashboard/UncappedAppearance/UncappedAppearance.lua",
@@ -4139,7 +4139,7 @@
                   {
                       "path":  "Interface/AddOns/UncappedVersion/UncappedVersion.lua",
                       "url":  "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedVersion/UncappedVersion.lua",
-                      "sha256":  "b7b13e6c153943a4e9dc9d0f74124b115cfeb17ab9bd714f2a84d6a3f1aa10df",
+                      "sha256":  "45b8121b0ecff644b0b1205a52d5b3e6836ca529837ee63ca27c3bf84f2c97d3",
                       "size":  3593
                   },
                   {

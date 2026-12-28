@@ -163,6 +163,8 @@ end
 IndexStats()
 
 local TREES = {
+    { key = "mastery", label = "Mastery",
+      note = "Permanent max health for this character. Buy ranks outside combat." },
     { key = "tempo",   label = "Tempo",
       note = "Haste is converted to crit damage on this realm, so these are what actually make you faster. The first four trim the time a cast, swing, cooldown or GCD takes; Multicast skips the time entirely by repeating the cast for free. Buy the one your rotation is limited by." },
     { key = "utility", label = "Utility",
@@ -209,6 +211,7 @@ InitDB()
 -- ---------------------------------------------------------------------------
 local state = {}          -- [wireIndex] = { rank, maxRank, pct, maxPct, cost = {..} }
 local arenaPoints = 0
+local mastery, masteryRank, masteryPrice, chosen
 local haveData = false
 
 -- ★ Reply watchdog -- see the identical note in UncappedScrolls.lua. Without a
@@ -508,6 +511,104 @@ end
 -- instead of letting cards run off the bottom of the panel. Called on load,
 -- whenever the tab changes, and whenever the scroll offset/size changes, so
 -- switching tabs or resizing costs no rebuild.
+local function MasteryPct(rank)
+    return string.format("%.1f%%", (rank + 5 * math.floor(rank / 10)) / 10)
+end
+
+local function RefreshMastery()
+    if not mastery then return end
+    if db.tree ~= "mastery" then
+        chosen = nil
+        mastery:Hide()
+        return
+    end
+    mastery:Show()
+    local rank, price = masteryRank or 0, masteryPrice or 100000000
+    local canBuy = math.floor(arenaPoints / price)
+    local nextRank = rank + 10 - rank % 10
+    mastery.rank:SetText("Anima Mastery    |cffffffffRank " .. Comma(rank) .. "|r")
+    mastery.hp:SetText("|cff75e5a0+" .. MasteryPct(rank) .. " maximum health|r")
+    mastery.spent:SetText(Comma(rank * price) .. " Anima invested")
+    mastery.rule:SetText(Comma(price) .. " Anima per rank grants +0.1% max HP.")
+    mastery.next:SetText("Every 10th rank adds an extra 0.5%.   Next at rank " .. Comma(nextRank))
+    mastery.bar:SetValue(rank % 10)
+    for i, button in ipairs(mastery.buttons) do
+        button.count = i == 1 and 1 or i == 2 and 10 or canBuy
+        if i == 3 then button:SetText("Max (+" .. canBuy .. ")") end
+        if masteryRank and button.count > 0 and button.count <= canBuy then
+            button:Enable()
+        else
+            button:Disable()
+        end
+    end
+    if chosen and chosen > canBuy then chosen = nil end
+    if chosen then
+        mastery.preview:SetText("Rank " .. Comma(rank + chosen) .. "   |cff75e5a0+" ..
+            MasteryPct(rank + chosen) .. " max HP|r   for |cffffd100" .. Comma(chosen * price) .. "|r Anima")
+        mastery.confirm:Show()
+        mastery.cancel:Show()
+    else
+        mastery.preview:SetText(not masteryRank and "Waiting for Mastery data..." or
+            canBuy == 0 and (Comma(price - arenaPoints) .. " more Anima for your next rank.") or
+            "Choose ranks to preview the cost and health bonus.")
+        mastery.confirm:Hide()
+        mastery.cancel:Hide()
+    end
+end
+
+local function BuildMastery()
+    mastery = CreateFrame("Frame", nil, frame)
+    mastery:SetPoint("TOPLEFT", frame, "TOPLEFT", CARD_INSET + 4, -122)
+    mastery:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -CARD_INSET - 4, -122)
+    mastery:SetHeight(300)
+    StyleCardBackdrop(mastery)
+    local function line(y, font)
+        local label = mastery:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
+        label:SetPoint("TOP", mastery, "TOP", 0, -y)
+        return label
+    end
+    mastery.rank = line(18, "GameFontNormalLarge")
+    mastery.hp = line(48, "GameFontHighlightLarge")
+    mastery.spent = line(74)
+    mastery.rule = line(103, "GameFontHighlight")
+    mastery.next = line(125)
+    mastery.bar = CreateFrame("StatusBar", nil, mastery)
+    mastery.bar:SetPoint("TOP", mastery, "TOP", 0, -147)
+    mastery.bar:SetWidth(344)
+    mastery.bar:SetHeight(7)
+    mastery.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    mastery.bar:SetStatusBarColor(0.32, 0.86, 0.59)
+    mastery.bar:SetMinMaxValues(0, 10)
+    local track = mastery.bar:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints()
+    track:SetTexture(0.16, 0.19, 0.22, 1)
+    mastery.buttons = {}
+    for i, label in ipairs({ "+1 rank", "+10 ranks", "Max" }) do
+        local b = KitButton(mastery, label, 110, 24)
+        b:SetPoint("TOP", mastery, "TOP", (i - 2) * 117, -175)
+        b:SetScript("OnClick", function(self)
+            chosen = self.count
+            RefreshMastery()
+        end)
+        mastery.buttons[i] = b
+    end
+    mastery.preview = line(216, "GameFontHighlight")
+    mastery.confirm = KitButton(mastery, "Confirm purchase", 152, 24)
+    mastery.confirm:SetPoint("TOP", mastery, "TOP", -56, -250)
+    mastery.cancel = KitButton(mastery, "Cancel", 100, 24)
+    mastery.cancel:SetPoint("LEFT", mastery.confirm, "RIGHT", 12, 0)
+    mastery.cancel:SetScript("OnClick", function()
+        chosen = nil
+        RefreshMastery()
+    end)
+    mastery.confirm:SetScript("OnClick", function()
+        if not chosen or not masteryRank then return end
+        Send("ANIMAMASTER:" .. chosen .. ":" .. masteryRank .. ":" .. masteryPrice)
+        chosen = nil
+        RefreshMastery()
+    end)
+end
+
 local function Relayout()
     if not frame then return end
 
@@ -515,7 +616,7 @@ local function Relayout()
     -- tab that leads to an empty page -- which is what the retired Defence
     -- tree became -- so it is hidden rather than drawn. Counted here and not
     -- once at build time because CommitDefinitions replaces STATS wholesale.
-    local perTree = {}
+    local perTree = { mastery = 1 }
     for _, card in ipairs(cards or {}) do
         local k = card.def.tree
         perTree[k] = (perTree[k] or 0) + 1
@@ -587,6 +688,7 @@ local function Relayout()
             if t.key == db.tree then treeNote:SetText(t.note) end
         end
     end
+    RefreshMastery()
 end
 
 -- (Re)builds one card per entry in the current `STATS` -- called once from
@@ -608,6 +710,7 @@ end
 
 local function RefreshAll()
     if not frame then return end
+    RefreshMastery()
     if pointsText then
         pointsText:SetText(string.format("Anima: |cffffd100%s|r", Comma(arenaPoints)))
     end
@@ -660,7 +763,7 @@ local function BuildFrame(parent)
     -- The "(formerly Arena Points)" tail is the ONE transition string in the whole
     -- rename -- players called this currency Arena Points for weeks. Delete this
     -- parenthetical once the new name has settled; nothing else depends on it.
-    subtitle:SetText("Two upgrade trees, bought with Anima (formerly Arena Points). A stat only pays off if you are actually limited by it -- pick your poison.")
+    subtitle:SetText("Spend Anima on permanent upgrades for your character.")
 
     -- Tree tabs
     tabButtons = {}
@@ -719,13 +822,14 @@ local function BuildFrame(parent)
         Relayout()
     end)
 
+    BuildMastery()
     RebuildCards()
 
     local footer = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     footer:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", CARD_INSET + 4, 16)
     footer:SetPoint("RIGHT", frame, "RIGHT", -(CARD_INSET + 4), 0)
     footer:SetJustifyH("LEFT")
-    footer:SetText("Hover a button for its exact cost. Purchases are charged and applied by the server.")
+    footer:SetText("Mastery is permanent and belongs to this character.")
 end
 
 -- ===========================================================================
@@ -747,6 +851,7 @@ end
 
 function Anima.UI.Activate()
     if not frame then return end
+    chosen = nil
     Relayout()
     RequestState()   -- always refresh on fresh numbers
     RefreshAll()
@@ -883,6 +988,9 @@ local function CommitDefinitions()
 end
 
 local ERRORS = {
+    mastery_combat = "Buy Mastery while alive and out of combat.",
+    mastery_stale = "Your Mastery rank or price changed. Review the new total.",
+    mastery_unavailable = "Mastery could not be saved. No Anima was spent.",
     storage_error   = "The upgrade could not be saved. No ranks were granted and no Anima was spent. Please try again.",
     disabled         = "These stats are currently disabled on this realm.",
     bad_stat         = "That stat does not exist.",
@@ -907,6 +1015,17 @@ local function Print(msg)
 end
 
 local function HandleMessage(body)
+    local rank, price = body:match("^ANIMAMASTERY:(%d+):(%d+)$")
+    if rank and tonumber(price) > 0 then
+        masteryRank, masteryPrice, chosen = tonumber(rank), tonumber(price), nil
+        return
+    end
+    local ranks, spent = body:match("^ANIMAMASTERED:(%d+):(%d+)$")
+    if ranks then
+        Print("Gained " .. Comma(ranks) .. (ranks == "1" and " Mastery rank" or " Mastery ranks") ..
+            " for " .. Comma(spent) .. " Anima.")
+        return
+    end
     local shareIndex, purchased, shared, interval =
         body:match("^ANIMASHARE:(%d+):(%d+):(%d+):(%d+)$")
     if shareIndex then
@@ -947,6 +1066,7 @@ local function HandleMessage(body)
     local pts = string.match(body, "^ANIMAPTS:(%d+)$")
     if pts then
         arenaPoints = tonumber(pts)
+        if frame and frame:IsShown() then RefreshAll() end
         return
     end
 
