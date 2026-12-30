@@ -1041,7 +1041,7 @@ local function UpdateLives(left, max, floor, floorMax, announce, retryFloor)
     local before = run.lives
     run.lives, run.livesMax, run.floor, run.floorMax = left, max, floor, floorMax
 
-    local where = string.format("THE DESCENT  -  Floor %d of %d", floor or 0, floorMax or 0)
+    local where = string.format("DESCENT +%d   Floor %d/%d", run.level or 0, floor or 0, floorMax or 0)
 
     if left <= 0 then
         frame.lives.head:SetText(where)
@@ -1063,7 +1063,7 @@ local function UpdateLives(left, max, floor, floorMax, announce, retryFloor)
             else
                 frame.lives.count:SetTextColor(1.0, 0.82, 0.0)
             end
-            frame.lives.note:SetText("Lose them all and the depth bonus is lost")
+            frame.lives.note:SetText("Depth caps at 16. Lose all lives, lose bonus.")
             frame.lives.note:SetTextColor(0.85, 0.85, 0.85)
         end
     end

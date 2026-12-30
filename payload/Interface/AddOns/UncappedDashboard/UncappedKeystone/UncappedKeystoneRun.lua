@@ -140,8 +140,8 @@ local function HandleMessage(msg)
         -- [#832] `heroic` is the eighth field, appended by the server. Parsed with
         -- an optional group so this addon still reads a seven-field line from an
         -- older worldserver instead of rejecting the whole message and going blank.
-        local lvl, here, atAll, loop, auto, lock, highest, heroic =
-            strmatch(strsub(msg, 6), "^(%-?%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):?(%d*)$")
+        local lvl, here, atAll, loop, auto, lock, highest, heroic, unlocked =
+            strmatch(strsub(msg, 6), "^(%-?%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):?(%d*):?(%d*)$")
         if not lvl then return true end
 
         state.level      = tonumber(lvl) or 0
@@ -151,6 +151,7 @@ local function HandleMessage(msg)
         state.autostart  = (auto  == "1")
         state.locked     = (lock  == "1")
         state.highest    = tonumber(highest) or 0
+        state.cap = tonumber(unlocked) or state.highest + 1
         state.heroic     = (heroic == "1")
         return true
     end
@@ -205,22 +206,10 @@ function Run.Render()
     end
 
     widgets.level:SetText(COLOR_LABEL .. "Keystone level  " .. COLOR_VALUE .. "+" .. state.level .. "|r")
-    -- The ceiling is best-clear + 1 (server: MythicPlus::EntitledKeystoneLevel).
-    -- Derived here rather than sent, because `highest` is already in the state
-    -- message and a second field carrying the same fact is a second field that
-    -- can disagree with the first.
-    --
-    -- Shown even when the player is nowhere near it: "why can I not go higher"
-    -- is the question this line exists to answer BEFORE it is asked, and a
-    -- stepper that silently refuses reads as a broken button.
-    local cap = (state.highest or 0) + 1
-    if state.level >= cap then
-        widgets.highest:SetText(COLOR_DIM .. "Best clear: +" .. state.highest
-            .. "  --  at your limit, clear +" .. state.level .. " to unlock +" .. (state.level + 1) .. "|r")
-    else
-        widgets.highest:SetText(COLOR_DIM .. "Best clear: +" .. state.highest
-            .. "  (max +" .. cap .. ")|r")
-    end
+    -- Access includes fast clears and grants. Only real clears raise the record.
+    local cap = state.cap or ((state.highest or 0) + 1)
+    widgets.highest:SetText(COLOR_DIM .. "Best clear +" .. state.highest
+        .. "   /   Unlocked +" .. cap .. "   /   Clear +1, fast +3|r")
 
     SetToggle(widgets.loop, state.loop, "Loop on clear")
     SetToggle(widgets.auto, state.autostart, "Autostart")

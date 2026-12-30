@@ -47,49 +47,89 @@ local PRIME, LESSER = true, false
 local SHARDS = {
     [1] = { name = "Vorrath",  domain = "Hatred",      prime = PRIME,
             blurb = "Your abilities arc to nearby enemies.",
-            steps = { {50,  "arcs may strike targets already hit"},
-                      {150, "arcs carry your debuffs"},
-                      {300, "your damage scales with how many hate you"},
-                      {500, "arcs seek those who hate you most"} } },
+            steps = { {50, "Arcs can revisit targets"},
+                      {100, "Carry debuffs to 2 targets"},
+                      {150, "Carry debuffs to 6 targets"},
+                      {200, "+0.25% share per attacker"},
+                      {250, "+0.50% per attacker"},
+                      {300, "+1% each, then grows"},
+                      {350, "25% priority arcs"},
+                      {400, "50% priority arcs"},
+                      {450, "75% priority arcs"},
+                      {500, "Full priority, +1 arc per 4 attackers"} } },
     [2] = { name = "Nihilar",  domain = "Terror",      prime = PRIME,
             blurb = "Your abilities stack Dread. At the threshold they tremble --\nstill fighting, but barely.",
-            steps = { {50,  "Dread spreads from those who die trembling"},
-                      {150, "trembling attacks miss; trembling casters fumble"},
-                      {300, "Dread cuts enemy healing and shielding"},
-                      {500, "your presence alone applies Dread"} } },
+            steps = { {50, "Death spreads Dread to 8"},
+                      {100, "Miss and fumble at 25% strength"},
+                      {150, "40% strength"},
+                      {200, "55%, suppress healing/shields 10%"},
+                      {250, "70%, suppress 20%"},
+                      {300, "80%, suppress 30%"},
+                      {350, "85%, suppress 42%"},
+                      {400, "90%, suppress 55%"},
+                      {450, "95%, suppress 68%"},
+                      {500, "100%, ~80% cut and 12 yd presence"} } },
     [3] = { name = "Kharaz",   domain = "Destruction", prime = PRIME,
             blurb = "Every kill stacks Momentum. Stop killing and it leaves you.\nIt never leaves the instance it was earned in.",
-            steps = { {50,  "Momentum decays one stack at a time"},
-                      {150, "Momentum also speeds your cooldowns"},
-                      {300, "Rampage at high stacks; killing blows refund"},
-                      {500, "the window pauses out of combat -- carry a chain between pulls"} } },
+            steps = { {50, "Lose one stack per lapse"},
+                      {100, "0.075% cooldown cut per stack"},
+                      {150, "0.15% per stack, then grows"},
+                      {200, "20 stacks grant 10% speed"},
+                      {250, "Rampage speed 20%"},
+                      {300, "30%, kill refund every 1.5s"},
+                      {350, "+0.75s between fights"},
+                      {400, "+1.5s between fights"},
+                      {450, "+2.25s between fights"},
+                      {500, "+3s between fights"} } },
     [4] = { name = "Quorren",  domain = "Pain",        prime = LESSER,
             blurb = "Agony stacks. What dies carrying it gives back the last\nthree seconds of everything you did to it.",
-            steps = { {50,  "slower decay, and a five second window"},
-                      {150, "the splash applies Agony to all it catches"},
-                      {300, "a splash that kills can splash again"},
-                      {500, "the window reaches ten seconds"} } },
+            steps = { {50, "5s history, stacks last 20s"},
+                      {100, "Splash applies Agony to 2"},
+                      {150, "Apply to every splash target"},
+                      {200, "6s damage history"},
+                      {250, "7s damage history"},
+                      {300, "2 splash links total"},
+                      {350, "3 links"},
+                      {400, "4 links"},
+                      {450, "5 links, 8s history"},
+                      {500, "10s history"} } },
     [5] = { name = "Maerith",  domain = "Anguish",     prime = LESSER,
             blurb = "Healing barely reaches you. What strikes you is turned\noutward, and you drink what it lands on.",
-            steps = { {50,  "all damage reflects, not only blows"},
-                      {150, "surplus becomes a shield"},
-                      {300, "the share grows with how many surround you"},
-                      {500, "anguish radiates unbidden"} } },
+            steps = { {50, "Reflect all eligible schools"},
+                      {100, "Ward takes 50% of surplus"},
+                      {150, "Ward takes all surplus"},
+                      {200, "Pack scaling at 0.05"},
+                      {250, "Pack scaling at 0.10"},
+                      {300, "Pack scaling at 0.15"},
+                      {350, "Pulse for 0.125% max HP"},
+                      {400, "Pulse for 0.25%"},
+                      {450, "Pulse for 0.375%"},
+                      {500, "Pulse for 0.50%"} } },
     [6] = { name = "Ulgoth",   domain = "Sin",         prime = LESSER,
             blurb = "What dies stains the ground, and the ground remembers.",
-            steps = { {25,  "stains merge where they overlap"},
-                      {50,  "stains pull enemies toward their centre"},
-                      {100, "merged fields grow a hotter core"},
-                      {150, "deaths inside deepen the field"},
-                      {250, "the field slows; the pull strengthens"},
-                      {350, "a mature field creeps outward"},
-                      {500, "it lasts the whole fight"} } },
+            steps = { {25, "Merge overlapping stains, linger"},
+                      {50, "Pull at 40%"},
+                      {100, "Merged core hits at 1.75x"},
+                      {150, "Deaths deepen the field"},
+                      {200, "Pull at 47.5%"},
+                      {250, "Pull at 55% and slow"},
+                      {300, "Creep 0.075 yd per tick"},
+                      {350, "Creep 0.15 yd per tick"},
+                      {400, "Lifetime x1.25"},
+                      {450, "Lifetime x1.5"},
+                      {500, "Lifetime x2, capped at 120s"} } },
     [7] = { name = "Thessial", domain = "Lies",        prime = LESSER,
             blurb = "What you kill gets back up, and it is no longer theirs.",
-            steps = { {50,  "falsehoods stand longer and strike harder"},
-                      {150, "a falsehood's kill raises that corpse too"},
-                      {300, "falsehoods detonate as they crumble"},
-                      {500, "elites rise, and stand until put down"} } },
+            steps = { {50, "+4s life and double damage share"},
+                      {100, "3 generations incl. first rise"},
+                      {150, "25 generations"},
+                      {200, "Detonate at 25% power"},
+                      {250, "Detonate at 50% power"},
+                      {300, "Full detonation"},
+                      {350, "2s grace in combat"},
+                      {400, "4s grace in combat"},
+                      {450, "6s grace in combat"},
+                      {500, "Elite rise assured, stay in combat"} } },
 }
 
 local ORDER_PRIME  = { 1, 2, 3 }
@@ -409,24 +449,24 @@ Backdrop(detail, 0.45)
 detail.title = Label(detail, 13);          detail.title:SetPoint("TOPLEFT", 16, -14)
 detail.rank  = Label(detail, 13, "RIGHT"); detail.rank:SetPoint("TOPRIGHT", -16, -14)
 detail.blurb = Label(detail, 11);          detail.blurb:SetPoint("TOPLEFT", 16, -34)
-detail.blurb:SetWidth(560)
+detail.blurb:SetWidth(350)
 
 detail.steps = {}
-for i = 1, 7 do
+for i = 1, 11 do
     local fs = Label(detail, 11)
-    fs:SetPoint("TOPLEFT", 16, -68 - (i - 1) * 13)
+    fs:SetPoint("TOPLEFT", i <= 6 and 16 or 300, -60 - ((i - 1) % 6) * 14)
     detail.steps[i] = fs
 end
 
 detail.bar = CreateFrame("StatusBar", nil, detail)
 detail.bar:SetSize(200, 8)
-detail.bar:SetPoint("BOTTOMRIGHT", -16, 14)
+detail.bar:SetPoint("TOPRIGHT", -16, -45)
 detail.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
 detail.bar:SetStatusBarColor(0.75, 0.15, 0.15)
 detail.bar:SetMinMaxValues(0, 1)
 
 detail.barText = Label(detail, 10, "RIGHT")
-detail.barText:SetPoint("BOTTOMRIGHT", -16, 26)
+detail.barText:SetPoint("TOPRIGHT", -16, -30)
 Colour(detail.barText, DIM)
 
 -- ---------------------------------------------------------------------------

@@ -302,7 +302,7 @@ local function StartNext()
     -- queue dozens: those go by faster still, or the strip would run for a minute.
     local speed = (#E.queue >= 10) and 8 or (#E.queue >= 2) and 3 or 1
     anim = { spin = spin, t = 0, stopped = {}, speed = speed, tick = 0 }
-    strip.title:SetText((E.bossName[spin.boss] or "Boss") .. "  |cffffffff+" .. spin.level .. "|r")
+    strip.title:SetText((E.bossName[spin.boss] or "Boss") .. "  |cffffffffTier " .. spin.level .. "|r")
     strip.sub:SetText(spin.clear and "Clear bonus" or "")
     for i = 1, 3 do PaintReel(strip.reels[i], nil) end
     strip:SetAlpha(1)
@@ -379,7 +379,7 @@ local function Enqueue(spin)
     end
     if UncappedEchoesDB and UncappedEchoesDB.strip == false then
         -- Strip off: the result still has to reach the player, so it goes to chat.
-        Print((E.bossName[spin.boss] or "Boss") .. " +" .. spin.level .. ":  " .. Summary(spin))
+        Print((E.bossName[spin.boss] or "Boss") .. " tier " .. spin.level .. ":  " .. Summary(spin))
         for i = 1, 3 do
             if spin.reels[i].echo then
                 Print("|cffe6cc80Echo of " .. (E.bossName[spin.boss] or "the boss") .. " unlocked|r for your whole account. Open /echoes to wear it.")
@@ -525,7 +525,7 @@ local function RefreshLever(page)
 
     local canRespin = spin.cost and spin.cost > 0
 
-    page.head:SetText((E.bossName[spin.boss] or "Boss") .. "  |cffffffff+" .. spin.level .. "|r")
+    page.head:SetText((E.bossName[spin.boss] or "Boss") .. "  |cffffffffTier " .. spin.level .. "|r")
     page.count:SetText("Spin " .. E.viewIndex .. " of " .. #E.spins
         .. (spin.clear and "  (clear bonus)" or "")
         .. (spin.respins > 0 and ("  re-spun " .. spin.respins .. "x") or ""))
@@ -795,9 +795,8 @@ local function RefreshBonuses(page)
     table.sort(list, function(a, b) return a.permille > b.permille end)
 
     page.total:SetText(#list == 0 and "No bonuses yet." or (#list .. " spells carry a lever bonus."))
-    page.note:SetText("Bonuses work inside keystones. A spin from a +" .. 10 .. " key can raise a spell to +"
-        .. Pct((E.cfg.capPerLevel or 50) * 10) .. "; deeper keys raise the ceiling by "
-        .. Pct(E.cfg.capPerLevel or 50) .. " per level.")
+    page.note:SetText("Echo tiers rise every five keys. +1 to +5 use tier 1, +46 to +50 use tier 10. Each tier raises the lever cap by "
+        .. Pct(E.cfg.capPerLevel or 50) .. ".")
 
     page.offset = math.min(page.offset, math.max(0, #list - BROWS))
     for i = 1, BROWS do
