@@ -318,8 +318,8 @@ do
         local r = run.rockets
         if not r then return end
         GameTooltip:SetOwner(badge, "ANCHOR_CURSOR")
-        GameTooltip:SetText("Descent fireworks")
-        GameTooltip:AddLine("Stacks last through this Descent.", .8, .8, .8)
+        GameTooltip:SetText("New Year fireworks |cffffd100100x|r")
+        GameTooltip:AddLine("Stacks last until this Descent or the event ends.", .8, .8, .8)
         GameTooltip:AddLine(" ")
         for i, c in ipairs(colours) do
             if r[i] > 0 then
@@ -329,8 +329,8 @@ do
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Total damage bonus against enemies", 1, .82, 0)
         for i, school in ipairs(schools) do
-            -- Every rocket adds four points. Matching colours and white add eight more.
-            local bonus = 4 * r.total + 8 * (r[match[i]] + r[6])
+            -- Mirror DescentFireworks::Salvo::BonusScale, keeping actual rocket counts.
+            local bonus = 100 * (4 * r.total + 8 * (r[match[i]] + r[6]))
             GameTooltip:AddDoubleLine(school, "+" .. bonus .. "%", 1, 1, 1, .45, 1, .55)
         end
         GameTooltip:Show()
