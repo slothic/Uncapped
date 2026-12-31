@@ -3300,7 +3300,7 @@ end
 -- ===========================================================================
 if UncappedUI then
     local BAN_TRANSPORT = "REAGENTBANK"   -- client -> server (shared addon transport)
-    local BAN_MAX = 3
+    local BASE_SLOTS = 3  -- fallback for a pre-milestone server
     local BAN_ROW_H = 22
 
     local function BanSend(body)
@@ -3311,17 +3311,18 @@ if UncappedUI then
 
     local ban = {
         entries = {},    -- ordered {mapId, isRaid, banned, name}
+        slots = BASE_SLOTS,
         pending = nil,   -- burst accumulator between MPBBEG and MPBEND
         rows = {},       -- reusable row frames, index 1..n
     }
 
     local panel, L = UncappedUI.CreatePanel("Descent Bans",
-        "Stop up to " .. BAN_MAX .. " dungeons or raids from ever being drawn for a keystone or a "
-        .. "Descent floor -- on every character on this account. |cff3ce7ffCyan|r are dungeons, "
-        .. "|cffff4040red|r are raids.")
+        "Exclude |cff3ce7ffdungeons|r and |cffff4040raids|r from random keystones and Descent floors "
+        .. "across your account. In a group, the run owner's bans apply.")
 
     L:Header("Banned maps")
     local countFS = L:Note("|cff808080Loading...|r", 16)
+    local progressFS = L:Note("", 18)
     L:Gap(6)
     local listTop = L.y
 
@@ -3357,10 +3358,10 @@ if UncappedUI then
             if not entry then return end
 
             if self:GetChecked() then
-                if UsedCount() >= BAN_MAX then
+                if UsedCount() >= ban.slots then
                     self:SetChecked(false)
                     DEFAULT_CHAT_FRAME:AddMessage("|cffff4040[Descent Bans]|r You already have "
-                        .. BAN_MAX .. " maps banned. Unban one first.")
+                        .. ban.slots .. " maps banned. Unban one first.")
                     return
                 end
                 BanSend("MPBBAN:" .. entry.mapId)
@@ -3388,7 +3389,15 @@ if UncappedUI then
             ban.rows[i]:Hide()
         end
 
-        countFS:SetText("|cffffd100Banned maps: " .. UsedCount() .. " of " .. BAN_MAX .. "|r")
+        countFS:SetText("|cffffd100Banned maps: " .. UsedCount() .. " of " .. ban.slots .. "|r")
+        if ban.nextLevel then
+            local best = ban.best > 0 and ("+" .. ban.best) or "None"
+            local goal = ban.nextLevel == 0 and "All slots unlocked"
+                or ("Next slot at +" .. ban.nextLevel .. " or higher in time")
+            progressFS:SetText("Account best: |cffffffff" .. best .. "|r    |cffffd100" .. goal .. "|r")
+        else
+            progressFS:SetText("")
+        end
         BanGrow(n)
     end
 
@@ -3399,12 +3408,16 @@ if UncappedUI then
         if text:sub(1, 3) ~= "MPB" then return end
 
         if text:sub(1, 6) == "MPBBEG" then
-            ban.pending = {}
+            local slots, best, nextLevel = text:match("^MPBBEG:%d+:(%d+):(%d+):(%d+)$")
+            ban.pending = { entries = {}, slots = tonumber(slots) or BASE_SLOTS,
+                best = tonumber(best), nextLevel = tonumber(nextLevel) }
             return
         end
 
         if text == "MPBEND" then
-            ban.entries = ban.pending or {}
+            if not ban.pending then return end
+            ban.entries, ban.slots = ban.pending.entries, ban.pending.slots
+            ban.best, ban.nextLevel = ban.pending.best, ban.pending.nextLevel
             ban.pending = nil
             table.sort(ban.entries, function(a, b) return a.name < b.name end)
             BanRedraw()
@@ -3413,8 +3426,8 @@ if UncappedUI then
 
         local mapId, isRaid, isBanned, name = text:match("^MPBROW:(%d+):([01]):([01]):(.+)$")
         if mapId then
-            if not ban.pending then ban.pending = {} end
-            table.insert(ban.pending, {
+            if not ban.pending then return end
+            table.insert(ban.pending.entries, {
                 mapId = tonumber(mapId), isRaid = (isRaid == "1"), banned = (isBanned == "1"), name = name,
             })
             return
@@ -3423,7 +3436,7 @@ if UncappedUI then
         local errMap, code = text:match("^MPBERR:(%d+):(%a+)$")
         if errMap then
             DEFAULT_CHAT_FRAME:AddMessage("|cffff4040[Descent Bans]|r " .. (code == "FULL"
-                and ("You already have " .. BAN_MAX .. " maps banned.") or "That map could not be banned.")
+                and ("You already have " .. ban.slots .. " maps banned.") or "That map could not be banned.")
                 .. " Resyncing...")
             BanSend("MPBGET")   -- the click that caused this was optimistic; pull the true state back
             return
