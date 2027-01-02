@@ -318,8 +318,10 @@ do
         local r = run.rockets
         if not r then return end
         GameTooltip:SetOwner(badge, "ANCHOR_CURSOR")
-        GameTooltip:SetText("New Year fireworks |cffffd100100x|r")
+        local scale = GetTime() < (r.finale or r.expires) and 100 or 1
+        GameTooltip:SetText(scale == 100 and "New Year fireworks |cffffd100100x|r" or "Descent fireworks |cffffd1001x|r")
         GameTooltip:AddLine("Stacks last until this Descent or the event ends.", .8, .8, .8)
+        if scale == 100 then GameTooltip:AddLine("Normal power returns Jan 4 at 00:00 CET.", 1, .82, 0) end
         GameTooltip:AddLine(" ")
         for i, c in ipairs(colours) do
             if r[i] > 0 then
@@ -330,7 +332,7 @@ do
         GameTooltip:AddLine("Total damage bonus against enemies", 1, .82, 0)
         for i, school in ipairs(schools) do
             -- Mirror DescentFireworks::Salvo::BonusScale, keeping actual rocket counts.
-            local bonus = 100 * (4 * r.total + 8 * (r[match[i]] + r[6]))
+            local bonus = scale * (4 * r.total + 8 * (r[match[i]] + r[6]))
             GameTooltip:AddDoubleLine(school, "+" .. bonus .. "%", 1, 1, 1, .45, 1, .55)
         end
         GameTooltip:Show()
@@ -470,11 +472,17 @@ do
         Rockets.Layout()
     end
     badge:SetScript("OnUpdate", function()
-        if run.rockets and GetTime() >= run.rockets.expires then Rockets.Clear() end
+        local r = run.rockets
+        if r and GetTime() >= r.expires then
+            Rockets.Clear()
+        elseif r and r.finale and r.finale > 0 and GetTime() >= r.finale then
+            r.finale = 0
+            if GameTooltip:IsOwned(badge) then tooltip() end
+        end
     end)
     function Rockets.Receive(msg)
-        local token, floor, burst, ttl, red, blue, green, purple, gold, white =
-            msg:match("^UMRK:(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)$")
+        local token, floor, burst, ttl, red, blue, green, purple, gold, white, finale =
+            msg:match("^UMRK:(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)$")
         if not token or not run.active or tonumber(token) ~= run.token or tonumber(floor) ~= run.floor
                 or not run.lives or run.lives < 1 or run.floor < 2 then return end
         local r = { tonumber(red), tonumber(blue), tonumber(green), tonumber(purple), tonumber(gold), tonumber(white) }
@@ -482,6 +490,7 @@ do
         for _, n in ipairs(r) do r.total = r.total + n end
         if r.total < 1 or r.total >= run.floor or tonumber(ttl) < 1 then return end
         r.token, r.floor, r.expires = run.token, run.floor, GetTime() + tonumber(ttl)
+        r.finale = tonumber(finale) > 0 and GetTime() + tonumber(finale) or 0
         local fresh = not run.rockets
         run.rockets = r
         Rockets.Layout()
@@ -3458,5 +3467,42 @@ SLASH_UNCAPPEDMYTHICBANS1 = "/mpbans"
 SlashCmdList["UNCAPPEDMYTHICBANS"] = function()
     if UncappedMythicBanPanel and UncappedUI then
         UncappedUI.Open(UncappedMythicBanPanel)
+    end
+end
+
+-- Veterinaerskolen. Native horse icons use separate caster GUIDs, so hover
+-- any one for the combined damage taken and that horse's own remaining time.
+do
+    local id = 66381
+    local originalName = GetSpellInfo(id)
+    local function neigh(name, spell)
+        return spell == id or (name and name == originalName)
+    end
+    local function describe(tip, unit, name, expires, spell)
+        if not neigh(name, spell) then return end
+        local stacks = 0
+        for i = 1, 40 do
+            local n, _, _, _, _, _, _, _, _, _, sid = UnitDebuff(unit, i)
+            if not n then break end
+            if neigh(n, sid) then stacks = stacks + 1 end
+        end
+        tip:ClearLines()
+        tip:AddLine("Veterinærskolen på Christianshavn", 1, .82, 0)
+        tip:AddLine("WEEEHEEHEEE!  +" .. (200 * math.max(1, stacks)) .. "% damage taken", 1, .35, .25)
+        tip:AddLine("Each horse adds 200% for its own 10 seconds.", 1, 1, 1)
+        if expires and expires > 0 then
+            tip:AddLine(string.format("This neigh expires in %.1f s", math.max(0, expires - GetTime())), .8, .8, .8)
+        end
+        tip:Show()
+    end
+    hooksecurefunc(GameTooltip, "SetUnitDebuff", function(tip, unit, i, filter)
+        local name, _, _, _, _, _, expires, _, _, _, spell = UnitDebuff(unit, i, filter)
+        describe(tip, unit, name, expires, spell)
+    end)
+    if GameTooltip.SetUnitAura then
+        hooksecurefunc(GameTooltip, "SetUnitAura", function(tip, unit, i, filter)
+            local name, _, _, _, _, _, expires, _, _, _, spell = UnitAura(unit, i, filter)
+            describe(tip, unit, name, expires, spell)
+        end)
     end
 end

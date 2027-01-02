@@ -2129,8 +2129,8 @@
                   {
                       "path":  "Interface/AddOns/UncappedMythic/UncappedMythic.lua",
                       "url":  "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedMythic/UncappedMythic.lua",
-                      "sha256":  "aa4c82d625d87e37dba8d7e05feb4ed9fcb31af7eb56599c8d069e8fa9d6e10b",
-                      "size":  164638
+                      "sha256":  "e1eb8c15327c1af1beaccffed365303d8ce515ef66022be80db1ebe0cfaca335",
+                      "size":  166817
                   },
                   {
                       "path":  "Interface/AddOns/UncappedMythic/UncappedMythic.toc",
@@ -4139,7 +4139,7 @@
                   {
                       "path":  "Interface/AddOns/UncappedVersion/UncappedVersion.lua",
                       "url":  "https://raw.githubusercontent.com/slothic/Uncapped/main/payload/Interface/AddOns/UncappedVersion/UncappedVersion.lua",
-                      "sha256":  "79e244d1a538c2e71164cdb6bda19f56b730870d72dd05416194ca1f3aea7087",
+                      "sha256":  "9dbb08c5877ab8a417b185fce983438a9b783ea71821c2acd5e494656e38e397",
                       "size":  3594
                   },
                   {
